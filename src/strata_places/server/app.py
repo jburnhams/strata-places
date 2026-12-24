@@ -4,9 +4,9 @@ This app's own routes read the location history (`history`); the only write is a
 import datetime as dt
 import os
 from collections.abc import Sequence
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Query
+from fastapi import Depends, FastAPI, Query, Request
 from pydantic import BaseModel
 from strata_python import web
 from strata_python.contracts import Page
@@ -33,17 +33,19 @@ class Config(BaseModel):
     modes: list[str]
 
 
+def history(request: Request, s: DbSession) -> History:
+    return History(db.reading(s), settings.timezone(), request.app.state.cache)
+
+
+Reads = Annotated[History, Depends(history)]
+
+
 def create_app() -> FastAPI:
     app = web.base_app("strata-places", __version__, settings.SETTINGS, commit=COMMIT)
     web.add_error_handlers(app)
     add_database(app, db.PROJECT, default=db.default_url)
     web.add_system(app, __version__, commit=COMMIT, folders={"home": settings.SETTINGS.home})
-    cache: dict[str, Any] = {}
-
-    def history(s: DbSession) -> History:
-        return History(db.reading(s), settings.timezone(), cache)
-
-    Reads = Annotated[History, Depends(history)]
+    app.state.cache = {}
 
     @app.get("/api/config")
     def get_config(h: Reads) -> Config:

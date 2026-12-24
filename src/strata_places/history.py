@@ -56,7 +56,7 @@ class TripDetail(Trip):
 class Entry(ApiModel):
     stop: Stop | None = None
     trip: Trip | None = None
-    route: Route = []
+    route: Route = []  # noqa: RUF012 (pydantic copies a default)
 
 
 class Day(ApiModel):
@@ -353,9 +353,7 @@ class History:
         q = select(journeys.c.mode).where(journeys.c.account == self.account, journeys.c.kind == "journey")
         return sorted(self.s.execute(q.distinct()).scalars())
 
-    def journeys(
-        self, mode: str | None, year: int | None, sort: str, after: str | None, limit: int
-    ) -> Page[Trip]:
+    def journeys(self, mode: str | None, year: int | None, sort: str, after: str | None, limit: int) -> Page[Trip]:
         """One page, newest or longest first; the cursor is the last row's sort value and id."""
         column = journeys.c.distance_m if sort == "longest" else journeys.c.start_at
         q = select(journeys).where(journeys.c.account == self.account, journeys.c.kind == "journey")
@@ -448,16 +446,17 @@ class History:
             last=self.date(spot.stays[-1].start_at),
         )  # fmt: skip
 
-    def place_list(
-        self, sort: str, q: str, near: str | None, limit: int
-    ) -> list[Place]:
+    def place_list(self, sort: str, q: str, near: str | None, limit: int) -> list[Place]:
         """Places by time spent, visits or last visit; `near` keeps those within 2 km of a position, nearest first."""
         names = self.names()
         if near:
             spots = [spot for _, spot in self.places.index.within(position(near), 2000)]
         else:
-            order = {"visits": lambda p: -len(p.stays), "recent": lambda p: -utc(p.stays[-1].start_at).timestamp()}
-            spots = sorted(self.places.spots, key=order[sort]) if sort in order else self.places.spots
+            spots = self.places.spots
+            if sort == "visits":
+                spots = sorted(spots, key=lambda p: -len(p.stays))
+            elif sort == "recent":
+                spots = sorted(spots, key=lambda p: -utc(p.stays[-1].start_at).timestamp())
         if q:
             spots = [p for p in spots if q.lower() in (self.name_of(p, names) or "").lower()]
         return [self._place(p, names) for p in spots[:limit]]
