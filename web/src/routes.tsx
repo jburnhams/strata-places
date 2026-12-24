@@ -1,26 +1,25 @@
-// The app's route tree, in its own module so the app (main.tsx), the jsdom tests (renderRoutes from
-// strata-react/testing) and the stories build their routers from the same objects: a test that
-// hand-copied the tree would keep passing after the app's routes changed.
-//
-// Routes are real paths (/log, /settings?tab=appearance), not #hashes: the server answers every
-// page path with the app (src/app/server/app.py), so a reload or a shared link opens that screen,
-// and anything a person would link to (sort, tab, page) lives in the URL's search.
+// The app's route tree, shared by the app, the jsdom tests and the stories. Anything a person would link to
+// (the day, filters, sort) lives in the URL.
 import type { RouteObject } from 'react-router'
-import { GreetingsScreen } from './screens/GreetingsScreen'
+import { DayScreen } from './screens/DayScreen'
+import { JourneyScreen } from './screens/JourneyScreen'
+import { JourneysScreen } from './screens/JourneysScreen'
 import { Layout } from './screens/Layout'
-import { LogScreen } from './screens/LogScreen'
 import { NotFoundScreen } from './screens/NotFoundScreen'
-import { SettingsScreen } from './screens/SettingsScreen'
-import { SystemScreen } from './screens/SystemScreen'
+import { PlaceScreen } from './screens/PlaceScreen'
+import { PlacesScreen } from './screens/PlacesScreen'
+import { YearsScreen } from './screens/YearsScreen'
 
 export const routes: RouteObject[] = [
   {
     element: <Layout />,
     children: [
-      { index: true, element: <GreetingsScreen /> },
-      { path: 'log', element: <LogScreen /> },
-      { path: 'system', element: <SystemScreen /> },
-      { path: 'settings', element: <SettingsScreen /> },
+      { index: true, element: <YearsScreen /> },
+      { path: 'day', element: <DayScreen /> },
+      { path: 'journeys', element: <JourneysScreen /> },
+      { path: 'journeys/:key', element: <JourneyScreen /> },
+      { path: 'places', element: <PlacesScreen /> },
+      { path: 'places/:key', element: <PlaceScreen /> },
       { path: '*', element: <NotFoundScreen /> },
     ],
   },

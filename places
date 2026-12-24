@@ -1,0 +1,3 @@
+#!/bin/bash
+# Launcher: runs the places CLI in the uv-managed project environment (same as `uv run places`).
+exec uv run --project "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" places "$@"

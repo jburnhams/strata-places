@@ -1,0 +1,492 @@
+"""What the screens ask of the history: days, journeys, places. Everything is read from schema `location`; the only
+write is a person's own name for a place."""
+
+import datetime as dt
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import Any, Literal
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+from strata_python import geo
+from strata_python.contracts import ApiModel, Page
+
+from strata_places.models import PlaceName, journeys, points, stays
+
+PLACE_METRES = 150
+VAGUE_METRES = 500
+ROUTE_TOLERANCE_M = 8
+
+Route = list[tuple[float, float]]
+
+
+class Stop(ApiModel):
+    start: dt.datetime
+    end: dt.datetime
+    minutes: int
+    lat: float
+    lon: float
+    place: str  # the place's key
+    name: str | None
+
+
+class Trip(ApiModel):
+    key: int  # when it began, in seconds: stable over a rebuild, unlike a row id
+    kind: Literal["journey", "gap"]
+    start: dt.datetime
+    end: dt.datetime
+    minutes: int
+    km: float
+    mode: str
+    mode_from: str
+    sources: list[str]
+    from_name: str | None
+    to_name: str | None
+
+
+class TripDetail(Trip):
+    route: Route
+    speeds: list[float]  # km/h, one per route point
+    heights: list[float | None]
+    date: dt.date
+
+
+class Entry(ApiModel):
+    stop: Stop | None = None
+    trip: Trip | None = None
+    route: Route = []
+
+
+class Day(ApiModel):
+    date: dt.date
+    previous: dt.date | None
+    next: dt.date | None
+    km: float
+    entries: list[Entry]
+
+
+class DayCount(ApiModel):
+    date: dt.date
+    journeys: int
+    km: float
+
+
+class ModeTotal(ApiModel):
+    mode: str
+    journeys: int
+    km: float
+
+
+class YearTotal(ApiModel):
+    year: int
+    days: int
+    journeys: int
+    km: float
+    modes: list[ModeTotal]
+
+
+class Overview(ApiModel):
+    first: dt.date | None
+    last: dt.date | None
+    journeys: int
+    km: float
+    places: int
+    years: list[YearTotal]
+
+
+class Place(ApiModel):
+    key: str
+    lat: float
+    lon: float
+    name: str | None
+    visits: int
+    hours: float
+    first: dt.date
+    last: dt.date
+
+
+class Visit(ApiModel):
+    start: dt.datetime
+    end: dt.datetime
+    minutes: int
+    date: dt.date
+
+
+class PlaceDetail(ApiModel):
+    place: Place
+    visits: list[Visit]  # newest first, at most 500
+
+
+class Line(ApiModel):
+    key: int
+    date: dt.date
+    mode: str
+    km: float
+    route: Route
+
+
+def utc(at: dt.datetime) -> dt.datetime:
+    return at.replace(tzinfo=dt.UTC) if at.tzinfo is None else at  # SQLite gives naive times back
+
+
+def minutes(a: dt.datetime, b: dt.datetime) -> int:
+    return round((b - a).total_seconds() / 60)
+
+
+def key_of(lat: float, lon: float) -> str:
+    return f"{lat:.5f},{lon:.5f}"
+
+
+def position(key: str) -> tuple[float, float]:
+    try:
+        lat, lon = (float(x) for x in key.split(","))
+    except ValueError as e:
+        raise KeyError(f"no such place: {key}") from e
+    return lat, lon
+
+
+@dataclass
+class Spot:
+    """One place: its cluster of stays."""
+
+    at: tuple[float, float]
+    seconds: float
+    stays: list[Any]
+    name: str | None
+
+
+class Places:
+    """The stays grouped into places. Worked out once per rebuild of the history, as it takes a second or two."""
+
+    def __init__(self, s: Session, account: str):
+        rows = s.execute(
+            select(stays).where(stays.c.account == account).order_by(stays.c.start_at)
+        ).all()  # fmt: skip
+        seconds = [max((r.end_at - r.start_at).total_seconds(), 1.0) for r in rows]
+        self.spots: list[Spot] = []
+        self.of_stay: dict[dt.datetime, Spot] = {}
+        for c in geo.cluster([(r.lat, r.lon) for r in rows], PLACE_METRES, seconds):
+            members = [rows[i] for i in sorted(c.members)]
+            named: dict[str, float] = defaultdict(float)
+            for i in c.members:
+                if rows[i].name or rows[i].label:
+                    named[rows[i].name or rows[i].label.title()] += seconds[i]
+            spot = Spot(c.at, c.weight, members, max(named, key=named.__getitem__, default=None))
+            self.spots.append(spot)
+            for r in members:
+                self.of_stay[utc(r.start_at)] = spot
+        self.index = _Grid((spot.at, spot) for spot in self.spots)
+
+    def near(self, lat: float, lon: float, metres: float = PLACE_METRES) -> "Spot | None":
+        found = self.index.within((lat, lon), metres)
+        return found[0][1] if found else None
+
+
+class _Grid:
+    """Positions by cell, so that "what is near here" does not walk every place."""
+
+    def __init__(self, items: Any):
+        self.cells: dict[tuple[int, int], list[tuple[tuple[float, float], Any]]] = defaultdict(list)
+        for at, value in items:
+            self.cells[(int(at[0] * 100), int(at[1] * 100))].append((at, value))
+
+    def within(self, at: tuple[float, float], metres: float) -> list[tuple[float, Any]]:
+        rows = int(metres / 1100) + 1
+        columns = rows * 4
+        row, column = int(at[0] * 100), int(at[1] * 100)
+        found = [
+            (d, value)
+            for r in range(row - rows, row + rows + 1)
+            for c in range(column - columns, column + columns + 1)
+            for there, value in self.cells.get((r, c), ())
+            if (d := geo.distance_m(at, there)) <= metres
+        ]
+        return sorted(found, key=lambda f: f[0])
+
+
+class History:
+    """The reads for one account in one time zone. `cache` outlives a request: it holds the places."""
+
+    def __init__(self, s: Session, zone: ZoneInfo, cache: dict[str, Any]):
+        self.s, self.zone, self.cache = s, zone, cache
+        self.account: str = s.execute(select(func.min(journeys.c.account))).scalar() or ""
+
+    def date(self, at: dt.datetime) -> dt.date:
+        return utc(at).astimezone(self.zone).date()
+
+    def midnight(self, day: dt.date) -> dt.datetime:
+        return dt.datetime.combine(day, dt.time(), self.zone).astimezone(dt.UTC)
+
+    @property
+    def places(self) -> Places:
+        stamp = self.s.execute(select(func.count(), func.max(stays.c.id)).where(stays.c.account == self.account)).one()
+        version = (self.account, tuple(stamp))
+        if self.cache.get("version") != version:
+            self.cache.update(version=version, places=Places(self.s, self.account), overview=None)
+        return self.cache["places"]
+
+    def names(self) -> "_Grid":
+        return _Grid(((n.lat, n.lon), n.name) for n in self.s.scalars(select(PlaceName)))
+
+    def name_of(self, spot: Spot | None, names: _Grid) -> str | None:
+        if spot is None:
+            return None
+        own = names.within(spot.at, PLACE_METRES)
+        return own[0][1] if own else spot.name
+
+    def _trip(self, r: Any, names: _Grid) -> Trip:
+        places = self.places
+        start, end = utc(r.start_at), utc(r.end_at)
+        return Trip(
+            key=int(start.timestamp()), kind=r.kind, start=start, end=end, minutes=minutes(start, end),
+            km=round(r.distance_m / 1000, 2), mode=r.mode, mode_from=r.mode_from, sources=list(r.sources or []),
+            from_name=self.name_of(places.near(r.start_lat, r.start_lon, PLACE_METRES * 2), names),
+            to_name=self.name_of(places.near(r.end_lat, r.end_lon, PLACE_METRES * 2), names),
+        )  # fmt: skip
+
+    def _fixes(self, start: dt.datetime, end: dt.datetime) -> list[Any]:
+        q = select(points.c.at, points.c.lat, points.c.lon, points.c.ele).where(
+            points.c.account == self.account,
+            points.c.at >= start,
+            points.c.at <= end,
+            points.c.used,
+            points.c.doubt.is_(None),
+            (points.c.accuracy_m.is_(None)) | (points.c.accuracy_m <= VAGUE_METRES),
+        )
+        return list(self.s.execute(q.order_by(points.c.at)).all())
+
+    def day(self, day: dt.date) -> Day:
+        start, end = self.midnight(day), self.midnight(day + dt.timedelta(days=1))
+        names, places = self.names(), self.places
+
+        def overlapping(table: Any) -> list[Any]:
+            q = select(table).where(table.c.account == self.account, table.c.start_at < end, table.c.end_at > start)
+            return list(self.s.execute(q.order_by(table.c.start_at)).all())
+
+        entries: list[tuple[dt.datetime, Entry]] = []
+        km = 0.0
+        for r in overlapping(stays):
+            spot = places.of_stay.get(utc(r.start_at))
+            at = spot.at if spot else (r.lat, r.lon)
+            stop = Stop(
+                start=utc(r.start_at), end=utc(r.end_at), minutes=minutes(r.start_at, r.end_at), lat=r.lat, lon=r.lon,
+                place=key_of(*at), name=self.name_of(spot, names),
+            )  # fmt: skip
+            entries.append((stop.start, Entry(stop=stop)))
+        moved = overlapping(journeys)
+        fixes = self._fixes(start - dt.timedelta(hours=12), end + dt.timedelta(hours=12)) if moved else []
+        at = [utc(f.at) for f in fixes]
+        for r in moved:
+            trip = self._trip(r, names)
+            route: Route = []
+            if trip.kind == "journey":
+                km += trip.km
+                lo, hi = bisect_left(at, trip.start), bisect_right(at, trip.end)
+                route = geo.simplify([(f.lat, f.lon) for f in fixes[lo:hi]], ROUTE_TOLERANCE_M)
+            else:
+                route = [(r.start_lat, r.start_lon), (r.end_lat, r.end_lon)]
+            entries.append((trip.start, Entry(trip=trip, route=route)))
+        return Day(
+            date=day, previous=self._neighbour(start, before=True), next=self._neighbour(end, before=False),
+            km=round(km, 2), entries=[e for _, e in sorted(entries, key=lambda x: x[0])],
+        )  # fmt: skip
+
+    def _neighbour(self, edge: dt.datetime, before: bool) -> dt.date | None:
+        """The nearest day before or after that has anything."""
+        found: list[dt.datetime] = []
+        for table in (journeys, stays):
+            column = table.c.start_at
+            q = select(func.max(column) if before else func.min(column)).where(
+                table.c.account == self.account, column < edge if before else column >= edge
+            )
+            if (value := self.s.execute(q).scalar()) is not None:
+                found.append(utc(value))
+        if not found:
+            return None
+        return self.date(max(found) if before else min(found))
+
+    def _moves(self, *where: Any) -> list[Any]:
+        q = select(journeys.c.start_at, journeys.c.distance_m, journeys.c.mode).where(
+            journeys.c.account == self.account, journeys.c.kind == "journey", *where
+        )
+        return list(self.s.execute(q).all())
+
+    def calendar(self, year: int) -> list[DayCount]:
+        start, end = self.midnight(dt.date(year, 1, 1)), self.midnight(dt.date(year + 1, 1, 1))
+        days: dict[dt.date, list[float]] = defaultdict(list)
+        for r in self._moves(journeys.c.start_at >= start, journeys.c.start_at < end):
+            days[self.date(r.start_at)].append(r.distance_m)
+        return [DayCount(date=d, journeys=len(v), km=round(sum(v) / 1000, 2)) for d, v in sorted(days.items())]
+
+    def overview(self) -> Overview:
+        places = len(self.places.spots)  # first: it drops the cache after a rebuild
+        if found := self.cache.get("overview"):
+            return found
+        years: dict[int, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
+        days: dict[int, set[dt.date]] = defaultdict(set)
+        for r in self._moves():
+            date = self.date(r.start_at)
+            years[date.year][r.mode].append(r.distance_m)
+            days[date.year].add(date)
+        totals = [
+            YearTotal(
+                year=year, days=len(days[year]), journeys=sum(len(v) for v in modes.values()),
+                km=round(sum(map(sum, modes.values())) / 1000, 1),
+                modes=sorted(
+                    (ModeTotal(mode=m, journeys=len(v), km=round(sum(v) / 1000, 1)) for m, v in modes.items()),
+                    key=lambda m: -m.km,
+                ),
+            )
+            for year, modes in sorted(years.items(), reverse=True)
+        ]  # fmt: skip
+        every = [d for found_days in days.values() for d in found_days]
+        result = Overview(
+            first=min(every, default=None), last=max(every, default=None), journeys=sum(y.journeys for y in totals),
+            km=round(sum(y.km for y in totals), 1), places=places, years=totals,
+        )  # fmt: skip
+        self.cache["overview"] = result
+        return result
+
+    def modes(self) -> list[str]:
+        q = select(journeys.c.mode).where(journeys.c.account == self.account, journeys.c.kind == "journey")
+        return sorted(self.s.execute(q.distinct()).scalars())
+
+    def journeys(
+        self, mode: str | None, year: int | None, sort: str, after: str | None, limit: int
+    ) -> Page[Trip]:
+        """One page, newest or longest first; the cursor is the last row's sort value and id."""
+        column = journeys.c.distance_m if sort == "longest" else journeys.c.start_at
+        q = select(journeys).where(journeys.c.account == self.account, journeys.c.kind == "journey")
+        if mode:
+            q = q.where(journeys.c.mode == mode)
+        if year:
+            q = q.where(
+                journeys.c.start_at >= self.midnight(dt.date(year, 1, 1)),
+                journeys.c.start_at < self.midnight(dt.date(year + 1, 1, 1)),
+            )
+        if after:
+            value, _, last = after.partition("~")
+            edge: Any = float(value) if sort == "longest" else dt.datetime.fromisoformat(value)
+            q = q.where((column < edge) | ((column == edge) & (journeys.c.id < int(last))))
+        rows = self.s.execute(q.order_by(column.desc(), journeys.c.id.desc()).limit(limit + 1)).all()
+        names = self.names()
+        more = len(rows) > limit
+        rows = rows[:limit]
+        cursor = None
+        if more:
+            tail = rows[-1]
+            value = tail.distance_m if sort == "longest" else utc(tail.start_at).isoformat()
+            cursor = f"{value}~{tail.id}"
+        return Page[Trip](items=[self._trip(r, names) for r in rows], next=cursor)
+
+    def journey(self, key: int) -> TripDetail:
+        start = dt.datetime.fromtimestamp(key, dt.UTC)
+        row = self.s.execute(
+            select(journeys).where(
+                journeys.c.account == self.account,
+                journeys.c.start_at >= start,
+                journeys.c.start_at < start + dt.timedelta(seconds=1),
+            )
+        ).first()
+        if row is None:
+            raise KeyError("no such journey")
+        trip = self._trip(row, self.names())
+        fixes = self._fixes(trip.start, trip.end) if trip.kind == "journey" else []
+        full = [(f.lat, f.lon) for f in fixes]
+        kept = set(geo.simplify(full, ROUTE_TOLERANCE_M / 2))
+        route: Route = []
+        speeds: list[float] = []
+        heights: list[float | None] = []
+        previous = None
+        for f in fixes:
+            if (f.lat, f.lon) not in kept:
+                continue
+            if previous is not None:
+                seconds = (f.at - previous.at).total_seconds()
+                speed = geo.distance_m((previous.lat, previous.lon), (f.lat, f.lon)) / seconds * 3.6 if seconds else 0
+            else:
+                speed = 0.0
+            route.append((f.lat, f.lon))
+            speeds.append(round(speed, 1))
+            heights.append(f.ele)
+            previous = f
+        return TripDetail(**trip.model_dump(), route=route, speeds=speeds, heights=heights, date=self.date(trip.start))
+
+    def lines(self, year: int, mode: str | None, limit: int = 800) -> list[Line]:
+        """A year's longest routes, thinned hard, to draw together."""
+        where = [
+            journeys.c.account == self.account,
+            journeys.c.kind == "journey",
+            journeys.c.start_at >= self.midnight(dt.date(year, 1, 1)),
+            journeys.c.start_at < self.midnight(dt.date(year + 1, 1, 1)),
+        ]
+        if mode:
+            where.append(journeys.c.mode == mode)
+        q = select(journeys).where(*where).order_by(journeys.c.distance_m.desc()).limit(limit)
+        rows = sorted(self.s.execute(q).all(), key=lambda r: r.start_at)
+        if not rows:
+            return []
+        fixes = self._fixes(utc(rows[0].start_at), max(utc(r.end_at) for r in rows))
+        at = [utc(f.at) for f in fixes]
+        lines: list[Line] = []
+        for r in rows:
+            lo, hi = bisect_left(at, utc(r.start_at)), bisect_right(at, utc(r.end_at))
+            route = geo.simplify([(f.lat, f.lon) for f in fixes[lo:hi]], 40)
+            if len(route) > 1:
+                lines.append(
+                    Line(key=int(utc(r.start_at).timestamp()), date=self.date(r.start_at), mode=r.mode,
+                         km=round(r.distance_m / 1000, 2), route=route)
+                )  # fmt: skip
+        return lines
+
+    def _place(self, spot: Spot, names: _Grid) -> Place:
+        return Place(
+            key=key_of(*spot.at), lat=spot.at[0], lon=spot.at[1], name=self.name_of(spot, names),
+            visits=len(spot.stays), hours=round(spot.seconds / 3600, 1), first=self.date(spot.stays[0].start_at),
+            last=self.date(spot.stays[-1].start_at),
+        )  # fmt: skip
+
+    def place_list(
+        self, sort: str, q: str, near: str | None, limit: int
+    ) -> list[Place]:
+        """Places by time spent, visits or last visit; `near` keeps those within 2 km of a position, nearest first."""
+        names = self.names()
+        if near:
+            spots = [spot for _, spot in self.places.index.within(position(near), 2000)]
+        else:
+            order = {"visits": lambda p: -len(p.stays), "recent": lambda p: -utc(p.stays[-1].start_at).timestamp()}
+            spots = sorted(self.places.spots, key=order[sort]) if sort in order else self.places.spots
+        if q:
+            spots = [p for p in spots if q.lower() in (self.name_of(p, names) or "").lower()]
+        return [self._place(p, names) for p in spots[:limit]]
+
+    def _spot(self, key: str) -> Spot:
+        spot = self.places.near(*position(key))
+        if spot is None:
+            raise KeyError(f"no such place: {key}")
+        return spot
+
+    def place(self, key: str) -> PlaceDetail:
+        spot = self._spot(key)
+        visits = [
+            Visit(start=utc(r.start_at), end=utc(r.end_at), minutes=minutes(r.start_at, r.end_at),
+                  date=self.date(r.start_at))
+            for r in reversed(spot.stays[-500:])
+        ]  # fmt: skip
+        return PlaceDetail(place=self._place(spot, self.names()), visits=visits)
+
+    def rename(self, key: str, name: str) -> PlaceDetail:
+        """Call a place something; an empty name goes back to what the history says."""
+        name = name.strip()
+        if len(name) > 120:
+            raise ValueError("Use at most 120 characters for the name.")
+        spot = self._spot(key)
+        for n in self.s.scalars(select(PlaceName)).all():
+            if geo.distance_m((n.lat, n.lon), spot.at) <= PLACE_METRES:
+                self.s.execute(delete(PlaceName).where(PlaceName.id == n.id))
+        if name:
+            self.s.add(PlaceName(lat=spot.at[0], lon=spot.at[1], name=name, updated=dt.datetime.now(dt.UTC)))
+        self.s.commit()
+        return self.place(key)
