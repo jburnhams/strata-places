@@ -1,0 +1,155 @@
+// The other states of each screen: empty, sparse and unnamed data, and the controls.
+import { fireEvent } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it } from 'vite-plus/test'
+import { day, detail, overview, place, placeDetail, trip } from '../../src/mocks/fixtures'
+import { openApp, screen, waitFor } from '../utils/render'
+import { server } from '../utils/server'
+
+const get = (path: string, body: object) => server.use(http.get(`*${path}`, () => HttpResponse.json(body)))
+const gap = { ...trip, key: 1, kind: 'gap', from_name: null, to_name: null }
+
+describe('years', () => {
+  it('says when there is no history', async () => {
+    get('/api/overview', { ...overview, years: [] })
+    openApp('/')
+    expect(await screen.findByText('No history yet')).toBeInTheDocument()
+  })
+
+  it('changes year, and falls back from one it does not have', async () => {
+    get('/api/calendar', [])
+    const { user } = openApp('/?year=1999')
+    expect(await screen.findByText('No journeys that year')).toBeInTheDocument()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Year' }), '2024')
+    expect(await screen.findByText(/1 days out/)).toBeInTheDocument()
+  })
+
+  it('opens a day from the calendar', async () => {
+    const { user, router } = openApp('/')
+    await user.click(await screen.findByRole('option', { name: /^1 Mar 2025/ }))
+    await waitFor(() => expect(router.state.location.search).toContain('d=2025-03-01'))
+  })
+})
+
+describe('the year map', () => {
+  it('opens a journey from its line', async () => {
+    const { router, container } = openApp('/')
+    const line = await waitFor(() => {
+      const found = container.querySelector('path.leaflet-interactive')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    fireEvent.click(line)
+    await waitFor(() => expect(router.state.location.pathname).toContain('/journeys/'))
+  })
+})
+
+describe('day', () => {
+  it('shows today when no date is asked for, and nothing recorded', async () => {
+    get('/api/days/:date', { ...day, previous: null, next: null, km: 0, entries: [] })
+    openApp('/day')
+    expect(await screen.findByText('Nothing recorded this day')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Earlier' })).not.toBeInTheDocument()
+  })
+
+  it('draws a gap, an unnamed stop and a picked date', async () => {
+    const stop = { ...day.entries[0].stop!, name: null }
+    get('/api/days/:date', {
+      ...day,
+      entries: [
+        { stop, trip: null, route: [] },
+        { stop: null, trip: gap, route: detail.route },
+      ],
+    })
+    const { router } = openApp('/day?d=2025-03-01')
+    expect(await screen.findByRole('link', { name: 'Unnamed place' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Not recorded' })).toBeInTheDocument()
+    const date = screen.getByLabelText('Date')
+    fireEvent.change(date, { target: { value: '' } })
+    fireEvent.change(date, { target: { value: '2025-02-01' } })
+    await waitFor(() => expect(router.state.location.search).toContain('d=2025-02-01'))
+  })
+
+  it('centres a day spent in one place', async () => {
+    get('/api/days/:date', { ...day, entries: [day.entries[0]] })
+    openApp('/day?d=2025-03-01')
+    expect(await screen.findByRole('link', { name: 'Home' })).toBeInTheDocument()
+  })
+})
+
+describe('journeys', () => {
+  it('filters by way, year and order, with unnamed ends', async () => {
+    get('/api/journeys', {
+      items: [
+        { ...trip, key: 2, from_name: null },
+        { ...trip, key: 3, to_name: null },
+        { ...trip, key: 4, from_name: null, to_name: null, km: 300, minutes: 4000 },
+      ],
+      next: null,
+    })
+    const { user, router } = openApp('/journeys')
+    expect(await screen.findByText(/somewhere to Office/)).toBeInTheDocument()
+    expect(screen.getByText(/Home to somewhere/)).toBeInTheDocument()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Way of travelling' }), 'walking')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Year' }), '2024')
+    await waitFor(() => expect(router.state.location.search).toContain('year=2024'))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Way of travelling' }), '')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Year' }), '')
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+  })
+
+  it('asks for the next page', async () => {
+    server.use(
+      http.get('*/api/journeys', ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.get('after')
+            ? { items: [{ ...trip, key: 5, mode: 'walking' }], next: null }
+            : { items: [trip], next: 'more' },
+        ),
+      ),
+    )
+    const { user } = openApp('/journeys')
+    await user.click(await screen.findByRole('button', { name: 'Show more journeys' }))
+    expect(await screen.findByRole('link', { name: 'Walking' })).toBeInTheDocument()
+  })
+
+  it.each([
+    [{ ...detail, kind: 'gap', mode_from: 'speed', route: [], speeds: [], heights: [], from_name: null, to_name: null }, 'Not recorded'],
+    [{ ...detail, mode_from: 'google', heights: [null, null, null, null] }, 'Cycling'],
+  ])('opens a journey with what it has', async (body, heading) => {
+    get('/api/journeys/:key', body)
+    openApp('/journeys/1')
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
+  })
+})
+
+describe('places', () => {
+  it('finds none by name', async () => {
+    get('/api/places', [])
+    const { user } = openApp('/places')
+    await user.type(screen.getByRole('searchbox'), 'x')
+    expect(await screen.findByText('No places match')).toBeInTheDocument()
+  })
+
+  it('lists unnamed places and opens one', async () => {
+    get('/api/places', [{ ...place, name: null }])
+    get('/api/places/:key', { ...placeDetail, place: { ...place, name: null } })
+    const { user } = openApp('/places')
+    await user.click(await screen.findByRole('link', { name: 'Unnamed place at 51.000, -1.000' }))
+    expect(await screen.findByRole('heading', { name: 'Place' })).toBeInTheDocument()
+  })
+
+  it('opens a place from the map and counts hours by year', async () => {
+    const visit = placeDetail.visits[0]
+    get('/api/places/:key', {
+      place: { ...place, visits: 300 },
+      years: [{ year: 2025, hours: 18 }],
+      visits: [visit, { ...visit, start: '2025-02-01T00:00:00Z' }, { ...visit, start: '2024-01-01T00:00:00Z', date: '2024-01-01' }],
+    })
+    const { user, router } = openApp('/places')
+    await user.click(await screen.findByRole('button', { name: /Home/ }))
+    await waitFor(() => expect(router.state.location.pathname).toContain('/places/'))
+    expect(await screen.findByRole('list', { name: 'Visits, newest first' })).toBeInTheDocument()
+    expect(screen.getByText('The newest 100 of 300 visits.')).toBeInTheDocument()
+  })
+})

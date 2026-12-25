@@ -1,45 +1,71 @@
-// Sample data for the mock server (handlers.ts): the same records answer the unit and integration
-// tests, every Storybook story and the visual suite's screenshots, so a screen looks the same in
-// each. Dates are fixed, so screenshots do not change from day to day.
-import type { Sent, Settings, SystemStatus } from '../api'
+// A small made-up history: two places and the way between them.
+import type { Day, Line, Overview, Place, PlaceDetail, Trip, TripDetail } from '../api'
 
-export const defaultSettings: Settings = { greeting: 'Hello', style: 'excited' }
+const route: [number, number][] = [
+  [51.0, -1.0],
+  [51.01, -1.004],
+  [51.02, -1.0],
+  [51.03, -1.0],
+]
 
-const people = ['Grace', 'Alan', 'Ada', 'Linus', 'Margaret', 'Edsger', 'Barbara', 'Ken', 'Frances', 'Dennis', 'Radia', 'Tim']
-const words = ['Hello', 'Hello', 'Welcome', 'Good morning', 'Hello', 'Hi']
-
-/** `n` greetings, newest first, one every 97 minutes back from 09:12 UTC on 9 November 2026: the shape `GET /api/messages` returns. */
-export function makeMessages(n: number): Sent[] {
-  const newest = Date.UTC(2026, 10, 9, 9, 12)
-  return Array.from({ length: n }, (_, i) => {
-    const id = n - i
-    const name = people[id % people.length]
-    const greeting = words[id % words.length]
-    return { id, name, greeting, message: `${greeting}, ${name}!`, created: new Date(newest - i * 97 * 60_000).toISOString() }
-  })
+export const trip: Trip = {
+  key: 1740819600,
+  kind: 'journey',
+  start: '2025-03-01T09:00:00Z',
+  end: '2025-03-01T09:20:00Z',
+  minutes: 20,
+  km: 3.4,
+  mode: 'cycling',
+  mode_from: 'activity',
+  sources: ['garmin'],
+  from_name: 'Home',
+  to_name: 'Office',
 }
 
-/** What the server holds in the healthy state: eight greetings. */
-export const initialMessages = makeMessages(8)
+export const detail: TripDetail = { ...trip, route, speeds: [0, 14, 18, 12], heights: [10, 14, 20, 16], date: '2025-03-01' }
 
-/** A long log, for paging: 75 greetings, so the Log screen needs four pages of 20. */
-export const longLog = makeMessages(75)
-
-export const GB = 1e9
-
-const home = (total: number, free: number) => [{ name: 'home', path: '/home/ada/.app', exists: true, total_bytes: total, free_bytes: free }]
-
-export const systemStatus: SystemStatus = {
-  version: '0.1.0',
-  commit: '1427b94c0ffee5ea1d2b3c4d5e6f708192a3b4c5',
-  python: '3.13.1',
-  platform: 'Linux-6.8.0-x86_64-with-glibc2.39',
-  started_at: '2026-11-09T08:00:00Z',
-  folders: home(512 * GB, 210.4 * GB),
-  services: [],
-  greetings: initialMessages.length,
-  home_bytes: 18_432,
+export const place: Place = {
+  key: '51.00000,-1.00000',
+  lat: 51,
+  lon: -1,
+  name: 'Home',
+  visits: 2,
+  hours: 30.5,
+  first: '2025-03-01',
+  last: '2025-03-02',
 }
 
-/** The same server with its disk past the "nearly full" threshold. */
-export const systemNearlyFull: SystemStatus = { ...systemStatus, home_bytes: 2.4 * GB, folders: home(512 * GB, 20 * GB) }
+export const placeDetail: PlaceDetail = {
+  place,
+  years: [{ year: 2025, hours: 30.5 }],
+  visits: [{ start: '2025-03-01T00:00:00Z', end: '2025-03-01T09:00:00Z', minutes: 540, date: '2025-03-01' }],
+}
+
+export const day: Day = {
+  date: '2025-03-01',
+  previous: '2025-02-28',
+  next: '2025-03-02',
+  km: 3.4,
+  entries: [
+    {
+      stop: { start: '2025-03-01T00:00:00Z', end: '2025-03-01T09:00:00Z', minutes: 540, lat: 51, lon: -1, place: place.key, name: 'Home' },
+      trip: null,
+      route: [],
+    },
+    { stop: null, trip, route },
+  ],
+}
+
+export const overview: Overview = {
+  first: '2024-05-01',
+  last: '2025-03-02',
+  journeys: 3,
+  km: 120.4,
+  places: 2,
+  years: [
+    { year: 2025, days: 2, journeys: 2, km: 20.4, modes: [{ mode: 'cycling', journeys: 2, km: 20.4 }] },
+    { year: 2024, days: 1, journeys: 1, km: 100, modes: [{ mode: 'train', journeys: 1, km: 100 }] },
+  ],
+}
+
+export const lines: Line[] = [{ key: trip.key, date: '2025-03-01', mode: 'cycling', km: 3.4, route }]

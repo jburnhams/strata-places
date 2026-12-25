@@ -1,0 +1,3 @@
+app = "places"
+models = "strata_places.models:Base"
+migrations = "migrations"

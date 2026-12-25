@@ -3,6 +3,57 @@
 // regenerate with `strata-api-types <schema> -o <this file>`; CI runs it with --check.
 
 export interface paths {
+    "/api/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Calendar */
+        get: operations["get_calendar_api_calendar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Config */
+        get: operations["get_config_api_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/days/{date}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Day */
+        get: operations["get_day_api_days__date__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -20,15 +71,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/hello": {
+    "/api/journeys": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Hello */
-        get: operations["get_hello_api_hello_get"];
+        /** Get Journeys */
+        get: operations["get_journeys_api_journeys_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -37,34 +88,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/messages": {
+    "/api/journeys/{key}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Messages */
-        get: operations["get_messages_api_messages_get"];
-        put?: never;
-        /** Post Message */
-        post: operations["post_message_api_messages_post"];
-        /** Delete Messages */
-        delete: operations["delete_messages_api_messages_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/messages/page": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Messages Page */
-        get: operations["get_messages_page_api_messages_page_get"];
+        /** Get Journey */
+        get: operations["get_journey_api_journeys__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -73,7 +105,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/messages/{message_id}": {
+    "/api/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Lines */
+        get: operations["get_lines_api_lines_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Overview */
+        get: operations["get_overview_api_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Places */
+        get: operations["get_places_api_places_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/places/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Place */
+        get: operations["get_place_api_places__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/places/{key}/name": {
         parameters: {
             query?: never;
             header?: never;
@@ -81,10 +181,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /** Put Name */
+        put: operations["put_name_api_places__key__name_put"];
         post?: never;
-        /** Delete Message */
-        delete: operations["delete_message_api_messages__message_id__delete"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -129,20 +229,58 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AppSettings */
-        AppSettings: {
-            /** Greeting */
-            greeting: string;
-            /**
-             * Style
-             * @enum {string}
-             */
-            style: "excited" | "calm";
+        /**
+         * Config
+         * @description What the web app needs to draw: the tile server and the zone days are cut in.
+         */
+        Config: {
+            /** Modes */
+            modes: string[];
+            /** Tiles */
+            tiles: string;
+            /** Timezone */
+            timezone: string;
         };
-        /** Cleared */
-        Cleared: {
-            /** Cleared */
-            cleared: number;
+        /** Day */
+        Day: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Entries */
+            entries: components["schemas"]["Entry"][];
+            /** Km */
+            km: number;
+            /** Next */
+            next: string | null;
+            /** Previous */
+            previous: string | null;
+        };
+        /** DayCount */
+        DayCount: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Journeys */
+            journeys: number;
+            /** Km */
+            km: number;
+        };
+        /** Entry */
+        Entry: {
+            /**
+             * Route
+             * @default []
+             */
+            route: [
+                number,
+                number
+            ][];
+            stop: components["schemas"]["Stop"] | null;
+            trip: components["schemas"]["Trip"] | null;
         };
         /**
          * Folder
@@ -160,86 +298,109 @@ export interface components {
             /** Total Bytes */
             total_bytes: number | null;
         };
-        /**
-         * Greeting
-         * @description A formatted greeting.
-         */
-        Greeting: {
-            /** Greeting */
-            greeting: string;
-            /** Message */
-            message: string;
-            /** Name */
-            name: string;
-        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** MessageIn */
-        MessageIn: {
-            /** Greeting */
-            greeting?: string | null;
+        /** Line */
+        Line: {
             /**
-             * Name
-             * @default World
+             * Date
+             * Format: date
              */
+            date: string;
+            /** Key */
+            key: number;
+            /** Km */
+            km: number;
+            /** Mode */
+            mode: string;
+            /** Route */
+            route: [
+                number,
+                number
+            ][];
+        };
+        /** ModeTotal */
+        ModeTotal: {
+            /** Journeys */
+            journeys: number;
+            /** Km */
+            km: number;
+            /** Mode */
+            mode: string;
+        };
+        /** NameIn */
+        NameIn: {
+            /** Name */
             name: string;
         };
-        /** Page[Sent] */
-        Page_Sent_: {
+        /** Overview */
+        Overview: {
+            /** First */
+            first: string | null;
+            /** Journeys */
+            journeys: number;
+            /** Km */
+            km: number;
+            /** Last */
+            last: string | null;
+            /** Places */
+            places: number;
+            /** Years */
+            years: components["schemas"]["YearTotal"][];
+        };
+        /** Page[Trip] */
+        Page_Trip_: {
             /** Items */
-            items: components["schemas"]["Sent"][];
+            items: components["schemas"]["Trip"][];
             /** Next */
             next: string | null;
             /** Total */
             total: number | null;
         };
-        /** PythonAppTemplateSystemInfo */
-        PythonAppTemplateSystemInfo: {
-            /** Commit */
-            commit: string | null;
-            /** Folders */
-            folders: components["schemas"]["Folder"][];
-            /** Greetings */
-            greetings: number;
-            /** Home Bytes */
-            home_bytes: number;
-            /** Platform */
-            platform: string;
-            /** Python */
-            python: string;
-            /** Services */
-            services: components["schemas"]["ServiceStatus"][];
+        /** Place */
+        Place: {
             /**
-             * Started At
-             * Format: date-time
+             * First
+             * Format: date
              */
-            started_at: string;
-            /** Version */
-            version: string;
-        } & {
-            [key: string]: unknown;
-        };
-        /**
-         * Sent
-         * @description A greeting that was sent and kept. Ids grow with time and are never reused.
-         */
-        Sent: {
+            first: string;
+            /** Hours */
+            hours: number;
+            /** Key */
+            key: string;
             /**
-             * Created
-             * Format: date-time
+             * Last
+             * Format: date
              */
-            created: string;
-            /** Greeting */
-            greeting: string;
-            /** Id */
-            id: number;
-            /** Message */
-            message: string;
+            last: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
             /** Name */
-            name: string;
+            name: string | null;
+            /** Visits */
+            visits: number;
+        };
+        /** PlaceDetail */
+        PlaceDetail: {
+            place: components["schemas"]["Place"];
+            /** Visits */
+            visits: components["schemas"]["Visit"][];
+            /** Years */
+            years: components["schemas"]["YearHours"][];
+        };
+        /** PlacesSettings */
+        PlacesSettings: {
+            /** Account */
+            account: string;
+            /** Tiles */
+            tiles: string;
+            /** Timezone */
+            timezone: string;
         };
         /**
          * ServiceStatus
@@ -257,6 +418,136 @@ export interface components {
             /** Version */
             version: string | null;
         };
+        /** Stop */
+        Stop: {
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Minutes */
+            minutes: number;
+            /** Name */
+            name: string | null;
+            /** Place */
+            place: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+        };
+        /**
+         * SystemInfo
+         * @description What `GET /api/system` answers: what is running, where its data is, and whether its services answer.
+         */
+        SystemInfo: {
+            /** Commit */
+            commit: string | null;
+            /** Folders */
+            folders: components["schemas"]["Folder"][];
+            /** Platform */
+            platform: string;
+            /** Python */
+            python: string;
+            /** Services */
+            services: components["schemas"]["ServiceStatus"][];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Version */
+            version: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** Trip */
+        Trip: {
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** From Name */
+            from_name: string | null;
+            /** Key */
+            key: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "journey" | "gap";
+            /** Km */
+            km: number;
+            /** Minutes */
+            minutes: number;
+            /** Mode */
+            mode: string;
+            /** Mode From */
+            mode_from: string;
+            /** Sources */
+            sources: string[];
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** To Name */
+            to_name: string | null;
+        };
+        /** TripDetail */
+        TripDetail: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** From Name */
+            from_name: string | null;
+            /** Heights */
+            heights: (number | null)[];
+            /** Key */
+            key: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "journey" | "gap";
+            /** Km */
+            km: number;
+            /** Minutes */
+            minutes: number;
+            /** Mode */
+            mode: string;
+            /** Mode From */
+            mode_from: string;
+            /** Route */
+            route: [
+                number,
+                number
+            ][];
+            /** Sources */
+            sources: string[];
+            /** Speeds */
+            speeds: number[];
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** To Name */
+            to_name: string | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -270,6 +561,46 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** Visit */
+        Visit: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Minutes */
+            minutes: number;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+        };
+        /** YearHours */
+        YearHours: {
+            /** Hours */
+            hours: number;
+            /** Year */
+            year: number;
+        };
+        /** YearTotal */
+        YearTotal: {
+            /** Days */
+            days: number;
+            /** Journeys */
+            journeys: number;
+            /** Km */
+            km: number;
+            /** Modes */
+            modes: components["schemas"]["ModeTotal"][];
+            /** Year */
+            year: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -279,6 +610,88 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_calendar_api_calendar_get: {
+        parameters: {
+            query: {
+                year: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayCount"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_config_api_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Config"];
+                };
+            };
+        };
+    };
+    get_day_api_days__date__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                date: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Day"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_health_api_health_get: {
         parameters: {
             query?: never;
@@ -301,115 +714,13 @@ export interface operations {
             };
         };
     };
-    get_hello_api_hello_get: {
+    get_journeys_api_journeys_get: {
         parameters: {
             query?: {
-                name?: string;
-                greeting?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Greeting"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_messages_api_messages_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Sent"][];
-                };
-            };
-        };
-    };
-    post_message_api_messages_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MessageIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Sent"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_messages_api_messages_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Cleared"];
-                };
-            };
-        };
-    };
-    get_messages_page_api_messages_page_get: {
-        parameters: {
-            query?: {
-                after?: number | null;
+                mode?: string | null;
+                year?: number | null;
+                sort?: "recent" | "longest";
+                after?: string | null;
                 limit?: number;
             };
             header?: never;
@@ -424,7 +735,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_Sent_"];
+                    "application/json": components["schemas"]["Page_Trip_"];
                 };
             };
             /** @description Validation Error */
@@ -438,12 +749,12 @@ export interface operations {
             };
         };
     };
-    delete_message_api_messages__message_id__delete: {
+    get_journey_api_journeys__key__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                message_id: number;
+                key: number;
             };
             cookie?: never;
         };
@@ -455,7 +766,159 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Sent"];
+                    "application/json": components["schemas"]["TripDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_lines_api_lines_get: {
+        parameters: {
+            query: {
+                year: number;
+                mode?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Line"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_overview_api_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+        };
+    };
+    get_places_api_places_get: {
+        parameters: {
+            query?: {
+                sort?: "time" | "visits" | "recent";
+                q?: string;
+                near?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Place"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_place_api_places__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_name_api_places__key__name_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceDetail"];
                 };
             };
             /** @description Validation Error */
@@ -484,7 +947,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AppSettings"];
+                    "application/json": components["schemas"]["PlacesSettings"];
                 };
             };
         };
@@ -510,7 +973,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AppSettings"];
+                    "application/json": components["schemas"]["PlacesSettings"];
                 };
             };
             /** @description Validation Error */
@@ -539,7 +1002,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PythonAppTemplateSystemInfo"];
+                    "application/json": components["schemas"]["SystemInfo"];
                 };
             };
         };

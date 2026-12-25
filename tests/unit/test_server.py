@@ -1,91 +1,126 @@
+import datetime as dt
 from pathlib import Path
 
 import pytest
-import uvicorn
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, insert
 from strata_python.testing import assert_openapi_current
 
-from app import __version__
-from app.server import app as server_app
-from app.server.app import create_app
+from strata_places import cli, settings
+from strata_places.models import SOURCE_SCHEMA, stays
+from strata_places.server import app as server_app
+from strata_places.server.app import create_app
+from tests.conftest import T0
 
 OPENAPI = Path(__file__).parents[2] / "web" / "openapi.json"
 
 
 def test_the_committed_schema_is_what_the_server_answers():
-    # The web app's types are generated from this file (web/src/api.generated.ts); a route change without
-    # `./app openapi` (then `npm run api-types` in web/) fails here, before the types drift from the server.
     assert_openapi_current(create_app, OPENAPI)
 
 
-def test_landing_page_and_built_static_index(tmp_path, monkeypatch: pytest.MonkeyPatch, db_env: str):
-    monkeypatch.setattr(server_app, "STATIC", str(tmp_path / "no_static"))
-    with TestClient(create_app()) as c:
-        assert "Say hello" in c.get("/").text
-        assert c.get("/api/health").json()["ok"] is True
-
-    static = tmp_path / "static"
-    (static / "assets").mkdir(parents=True)
-    (static / "index.html").write_text("<h1>built react app</h1>", encoding="utf8")
-    (static / "assets" / "main.js").write_text("console.log(1)", encoding="utf8")
-    monkeypatch.setattr(server_app, "STATIC", str(static))
-    with TestClient(create_app()) as c:
-        assert c.get("/").text == '<base href="./"><h1>built react app</h1>'
-        assert "console.log(1)" in c.get("/assets/main.js").text
-        assert '<base href="../">' in c.get("/log/2026").text  # one level down: one step back up
-        assert c.get("/api/nope").json() == {"detail": "no such endpoint"}
+def test_overview_calendar_and_modes(client: TestClient):
+    got = client.get("/api/overview").json()
+    assert (got["journeys"], got["km"], got["places"], got["first"]) == (2, 11.3, 2, "2025-03-01")
+    assert got["years"][0]["modes"][0]["mode"] == "running"
+    assert client.get("/api/overview").json() == got
+    assert client.get("/api/calendar?year=2025").json() == [{"date": "2025-03-01", "journeys": 2, "km": 11.3}]
+    config = client.get("/api/config").json()
+    assert (config["timezone"], config["modes"]) == ("UTC", ["cycling", "running"])
 
 
-def test_hello_send_and_clear(client: TestClient):
-    assert client.get("/api/hello").json() == {"name": "World", "greeting": "Hello", "message": "Hello, World!"}
-    assert client.get("/api/hello", params={"name": "Ada", "greeting": "Hi"}).json()["message"] == "Hi, Ada!"
-    refused = client.get("/api/hello", params={"name": "x" * 121})
-    assert refused.status_code == 400
-    assert refused.json() == {"detail": "Use at most 120 characters for the name; this is 121.", "payload": None}
-
-    assert client.get("/api/messages").json() == []
-    m = client.post("/api/messages", json={"name": "Ada", "greeting": "Hi"}).json()
-    assert (m["id"], m["message"]) == (1, "Hi, Ada!")
-    assert m["created"].endswith("Z") or m["created"].endswith("+00:00")
-    assert client.post("/api/messages", json={"name": "x" * 121}).status_code == 400
-    assert client.delete("/api/messages").json() == {"cleared": 1}
-    assert client.get("/api/messages").json() == []
+def test_a_day_is_stops_and_trips_in_order(client: TestClient):
+    day = client.get("/api/days/2025-03-01").json()
+    assert ["stop" if e["stop"] else e["trip"]["kind"] for e in day["entries"]] == [
+        "stop", "journey", "stop", "journey", "stop"]  # fmt: skip
+    later = client.get("/api/days/2025-03-02").json()["entries"]
+    assert [e["trip"]["kind"] for e in later if e["trip"]] == ["gap"]
+    ride = day["entries"][1]
+    assert (ride["trip"]["from_name"], ride["trip"]["to_name"], len(ride["route"]) > 2) == ("Home", "Office", True)
+    assert (day["previous"], day["next"]) == (None, "2025-03-02")
+    assert client.get("/api/days/2025-03-02").json()["previous"] == "2025-03-01"
+    assert client.get("/api/days/2030-01-01").json()["next"] is None
 
 
-def test_paging_removing_and_the_system_page(client: TestClient):
-    for n in ("a", "b", "c"):
-        client.post("/api/messages", json={"name": n})
-    page = client.get("/api/messages/page", params={"limit": 2}).json()
-    assert [m["name"] for m in page["items"]] == ["c", "b"]
-    assert page["next"] == "2"
-    rest = client.get("/api/messages/page", params={"after": page["next"], "limit": 2}).json()
-    assert ([m["name"] for m in rest["items"]], rest["next"]) == (["a"], None)
-    assert client.get("/api/messages/page", params={"limit": 0}).status_code == 422
-    assert client.delete("/api/messages/2").json()["name"] == "b"
-    gone = client.delete("/api/messages/2")
-    assert (gone.status_code, gone.json()["detail"]) == (404, "There is no greeting 2.")
-
-    client.put("/api/settings", json={"greeting": "Hi"})
-    s = client.get("/api/system").json()
-    assert s["version"] == __version__
-    assert s["greetings"] == 2
-    (home,) = s["folders"]
-    assert s["home_bytes"] == (Path(home["path"]) / "settings.json").stat().st_size  # the test database is elsewhere
-    assert home["name"] == "home"
-    assert home["total_bytes"] >= home["free_bytes"] > 0
+def test_journeys_page_by_cursor_and_open_one(client: TestClient):
+    first = client.get("/api/journeys?limit=1").json()
+    assert first["items"][0]["mode"] == "running"
+    second = client.get("/api/journeys", params={"limit": 1, "after": first["next"]}).json()
+    assert (second["items"][0]["mode"], second["next"]) == ("cycling", None)
+    longest = client.get("/api/journeys?sort=longest&limit=1&year=2025").json()
+    assert longest["items"][0]["km"] == 5.7
+    rest = client.get("/api/journeys", params={"sort": "longest", "after": longest["next"]}).json()
+    assert [t["km"] for t in rest["items"]] == [5.6]
+    assert client.get("/api/journeys?mode=cycling").json()["items"][0]["mode"] == "cycling"
+    one = client.get(f"/api/journeys/{second['items'][0]['key']}").json()
+    assert len(one["route"]) == len(one["speeds"]) == len(one["heights"]) > 2
+    assert max(one["speeds"]) > 5
+    assert client.get("/api/journeys/1").status_code == 404
+    assert [line["mode"] for line in client.get("/api/lines?year=2025").json()] == ["cycling", "running"]
+    assert client.get("/api/lines?year=2025&mode=running").json()[0]["mode"] == "running"
+    assert client.get("/api/lines?year=2001").json() == []
 
 
-def test_settings_roundtrip_with_choices_and_server_main(client: TestClient, monkeypatch: pytest.MonkeyPatch):
-    assert client.get("/api/settings").json() == {"greeting": "Hello", "style": "excited"}
-    assert client.put("/api/settings", json={"style": "loud"}).status_code == 400
-    assert client.put("/api/settings", json={"greeting": "Hey", "style": "calm"}).json() == {
-        "greeting": "Hey",
-        "style": "calm",
-    }
-    assert client.get("/api/hello", params={"name": "Ada"}).json()["message"] == "Hey, Ada."
-    assert client.put("/api/settings", json={}).json() == {"greeting": "Hey", "style": "calm"}
+def test_places_can_be_found_and_named(client: TestClient):
+    places = client.get("/api/places").json()
+    assert [p["name"] for p in places] == ["Home", "Office"]
+    assert [p["visits"] for p in client.get("/api/places?sort=visits").json()] == [2, 2]
+    assert client.get("/api/places?sort=recent").json()[0]["name"] == "Office"
+    assert [p["name"] for p in client.get("/api/places?q=off").json()] == ["Office"]
+    assert [p["name"] for p in client.get("/api/places?near=51.05,-1.0").json()] == ["Office"]
+    key = places[1]["key"]
+    assert len(client.get(f"/api/places/{key}").json()["visits"]) == 2
+    named = client.put(f"/api/places/{key}/name", json={"name": " Work "}).json()
+    assert named["place"]["name"] == "Work"
+    assert client.get("/api/days/2025-03-01").json()["entries"][2]["stop"]["name"] == "Work"
+    assert client.put(f"/api/places/{key}/name", json={"name": ""}).json()["place"]["name"] == "Office"
+    assert client.put(f"/api/places/{key}/name", json={"name": "x" * 121}).status_code == 400
+    assert client.get("/api/places/0,0").status_code == 404
+    assert client.get("/api/places/nonsense").status_code == 404
 
-    runs: list[tuple[str, int, str]] = []
-    monkeypatch.setattr(uvicorn, "run", lambda app, host, port, log_level: runs.append((host, port, log_level)))
-    server_app.main(["--host", "127.0.0.1", "--port", "8360"])
-    assert runs == [("127.0.0.1", 8360, "warning")]
+
+def test_settings_cli_and_server(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    assert str(settings.timezone()) == "UTC"
+    with pytest.raises(ValueError, match="unknown time zone"):
+        settings.SETTINGS.save({"timezone": "Nowhere/None"})
+    seen = {}
+    monkeypatch.setattr(server_app, "main", lambda argv: seen.update(argv=argv))
+    cli.run_server("127.0.0.1", 1)
+    assert seen["argv"] == ["--host", "127.0.0.1", "--port", "1"]
+    assert cli.main(["openapi", "--check"]) in (0, 1)
+    assert cli.create_app().title == "strata-places"
+
+
+def history_of(engine: Engine) -> Engine:
+    """The engine that writes history rows: SQLite has no schemas."""
+    return engine.execution_options(schema_translate_map={SOURCE_SCHEMA: None}) if engine.name == "sqlite" else engine
+
+
+def test_a_new_install_says_there_is_no_history(db_env: str):
+    if not db_env.startswith("sqlite"):
+        pytest.skip("only the app's own SQLite file starts without schema `location`")
+    with TestClient(server_app.create_app()) as c:
+        assert c.get("/api/overview").json()["years"] == []
+        assert c.get("/api/config").json()["modes"] == []
+
+
+def test_a_name_belongs_to_one_place(client: TestClient, seeded: Engine):
+    plain = history_of(seeded)
+    with plain.begin() as c:  # a second place 167 m from home, whose stays pull the two centres close
+        c.execute(insert(stays).values(account="me", start_at=T0 + dt.timedelta(days=30),
+                  end_at=T0 + dt.timedelta(days=31), lat=51.0015, lon=-1.0, name="Shed"))  # fmt: skip
+    places = client.get("/api/places").json()
+    home, shed = (next(p for p in places if p["name"] == n) for n in ("Home", "Shed"))
+    client.put(f"/api/places/{home['key']}/name", json={"name": "Gym"})
+    client.put(f"/api/places/{shed['key']}/name", json={"name": "Cafe"})
+    assert {"Gym", "Cafe"} <= {p["name"] for p in client.get("/api/places").json()}
+
+
+def test_days_covered_by_something_long_are_not_skipped(client: TestClient, seeded: Engine):
+    plain = history_of(seeded)
+    with plain.begin() as c:
+        c.execute(insert(stays).values(account="me", start_at=T0 + dt.timedelta(days=10),
+                  end_at=T0 + dt.timedelta(days=17), lat=51.0, lon=-1.0))  # fmt: skip
+    assert client.get("/api/days/2025-03-20").json()["previous"] == "2025-03-18"
+    assert client.get("/api/days/2025-03-13").json()["next"] == "2025-03-14"
+    assert client.get("/api/days/2025-03-13").json()["previous"] == "2025-03-12"

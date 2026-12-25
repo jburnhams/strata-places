@@ -21,6 +21,8 @@ export default mergeConfig(
             include: ['tests/integration/**/*.test.{ts,tsx}'],
             environment: 'jsdom',
             setupFiles: ['tests/utils/setup.ts'],
+            // strata-react/map imports Leaflet's stylesheet as text, which only Vite can load
+            server: { deps: { inline: ['strata-react'] } },
           },
         },
       ],

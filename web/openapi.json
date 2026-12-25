@@ -1,39 +1,157 @@
 {
  "components": {
   "schemas": {
-   "AppSettings": {
+   "Config": {
+    "description": "What the web app needs to draw: the tile server and the zone days are cut in.",
     "properties": {
-     "greeting": {
-      "title": "Greeting",
+     "modes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Modes",
+      "type": "array"
+     },
+     "tiles": {
+      "title": "Tiles",
       "type": "string"
      },
-     "style": {
-      "enum": [
-       "excited",
-       "calm"
-      ],
-      "title": "Style",
+     "timezone": {
+      "title": "Timezone",
       "type": "string"
      }
     },
     "required": [
-     "greeting",
-     "style"
+     "tiles",
+     "timezone",
+     "modes"
     ],
-    "title": "AppSettings",
+    "title": "Config",
     "type": "object"
    },
-   "Cleared": {
+   "Day": {
     "properties": {
-     "cleared": {
-      "title": "Cleared",
-      "type": "integer"
+     "date": {
+      "format": "date",
+      "title": "Date",
+      "type": "string"
+     },
+     "entries": {
+      "items": {
+       "$ref": "#/components/schemas/Entry"
+      },
+      "title": "Entries",
+      "type": "array"
+     },
+     "km": {
+      "title": "Km",
+      "type": "number"
+     },
+     "next": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next"
+     },
+     "previous": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Previous"
      }
     },
     "required": [
-     "cleared"
+     "date",
+     "previous",
+     "next",
+     "km",
+     "entries"
     ],
-    "title": "Cleared",
+    "title": "Day",
+    "type": "object"
+   },
+   "DayCount": {
+    "properties": {
+     "date": {
+      "format": "date",
+      "title": "Date",
+      "type": "string"
+     },
+     "journeys": {
+      "title": "Journeys",
+      "type": "integer"
+     },
+     "km": {
+      "title": "Km",
+      "type": "number"
+     }
+    },
+    "required": [
+     "date",
+     "journeys",
+     "km"
+    ],
+    "title": "DayCount",
+    "type": "object"
+   },
+   "Entry": {
+    "properties": {
+     "route": {
+      "default": [],
+      "items": {
+       "maxItems": 2,
+       "minItems": 2,
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array"
+      },
+      "title": "Route",
+      "type": "array"
+     },
+     "stop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Stop"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "trip": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Trip"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "stop",
+     "trip",
+     "route"
+    ],
+    "title": "Entry",
     "type": "object"
    },
    "Folder": {
@@ -84,30 +202,6 @@
     "title": "Folder",
     "type": "object"
    },
-   "Greeting": {
-    "description": "A formatted greeting.",
-    "properties": {
-     "greeting": {
-      "title": "Greeting",
-      "type": "string"
-     },
-     "message": {
-      "title": "Message",
-      "type": "string"
-     },
-     "name": {
-      "title": "Name",
-      "type": "string"
-     }
-    },
-    "required": [
-     "name",
-     "greeting",
-     "message"
-    ],
-    "title": "Greeting",
-    "type": "object"
-   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -121,33 +215,151 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
-   "MessageIn": {
+   "Line": {
     "properties": {
-     "greeting": {
+     "date": {
+      "format": "date",
+      "title": "Date",
+      "type": "string"
+     },
+     "key": {
+      "title": "Key",
+      "type": "integer"
+     },
+     "km": {
+      "title": "Km",
+      "type": "number"
+     },
+     "mode": {
+      "title": "Mode",
+      "type": "string"
+     },
+     "route": {
+      "items": {
+       "maxItems": 2,
+       "minItems": 2,
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array"
+      },
+      "title": "Route",
+      "type": "array"
+     }
+    },
+    "required": [
+     "key",
+     "date",
+     "mode",
+     "km",
+     "route"
+    ],
+    "title": "Line",
+    "type": "object"
+   },
+   "ModeTotal": {
+    "properties": {
+     "journeys": {
+      "title": "Journeys",
+      "type": "integer"
+     },
+     "km": {
+      "title": "Km",
+      "type": "number"
+     },
+     "mode": {
+      "title": "Mode",
+      "type": "string"
+     }
+    },
+    "required": [
+     "mode",
+     "journeys",
+     "km"
+    ],
+    "title": "ModeTotal",
+    "type": "object"
+   },
+   "NameIn": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "NameIn",
+    "type": "object"
+   },
+   "Overview": {
+    "properties": {
+     "first": {
       "anyOf": [
        {
+        "format": "date",
         "type": "string"
        },
        {
         "type": "null"
        }
       ],
-      "title": "Greeting"
+      "title": "First"
      },
-     "name": {
-      "default": "World",
-      "title": "Name",
-      "type": "string"
+     "journeys": {
+      "title": "Journeys",
+      "type": "integer"
+     },
+     "km": {
+      "title": "Km",
+      "type": "number"
+     },
+     "last": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last"
+     },
+     "places": {
+      "title": "Places",
+      "type": "integer"
+     },
+     "years": {
+      "items": {
+       "$ref": "#/components/schemas/YearTotal"
+      },
+      "title": "Years",
+      "type": "array"
      }
     },
-    "title": "MessageIn",
+    "required": [
+     "first",
+     "last",
+     "journeys",
+     "km",
+     "places",
+     "years"
+    ],
+    "title": "Overview",
     "type": "object"
    },
-   "Page_Sent_": {
+   "Page_Trip_": {
     "properties": {
      "items": {
       "items": {
-       "$ref": "#/components/schemas/Sent"
+       "$ref": "#/components/schemas/Trip"
       },
       "title": "Items",
       "type": "array"
@@ -180,13 +392,38 @@
      "next",
      "total"
     ],
-    "title": "Page[Sent]",
+    "title": "Page[Trip]",
     "type": "object"
    },
-   "PythonAppTemplateSystemInfo": {
-    "additionalProperties": true,
+   "Place": {
     "properties": {
-     "commit": {
+     "first": {
+      "format": "date",
+      "title": "First",
+      "type": "string"
+     },
+     "hours": {
+      "title": "Hours",
+      "type": "number"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "last": {
+      "format": "date",
+      "title": "Last",
+      "type": "string"
+     },
+     "lat": {
+      "title": "Lat",
+      "type": "number"
+     },
+     "lon": {
+      "title": "Lon",
+      "type": "number"
+     },
+     "name": {
       "anyOf": [
        {
         "type": "string"
@@ -195,95 +432,75 @@
         "type": "null"
        }
       ],
-      "title": "Commit"
+      "title": "Name"
      },
-     "folders": {
-      "items": {
-       "$ref": "#/components/schemas/Folder"
-      },
-      "title": "Folders",
-      "type": "array"
-     },
-     "greetings": {
-      "title": "Greetings",
+     "visits": {
+      "title": "Visits",
       "type": "integer"
-     },
-     "home_bytes": {
-      "title": "Home Bytes",
-      "type": "integer"
-     },
-     "platform": {
-      "title": "Platform",
-      "type": "string"
-     },
-     "python": {
-      "title": "Python",
-      "type": "string"
-     },
-     "services": {
-      "items": {
-       "$ref": "#/components/schemas/ServiceStatus"
-      },
-      "title": "Services",
-      "type": "array"
-     },
-     "started_at": {
-      "format": "date-time",
-      "title": "Started At",
-      "type": "string"
-     },
-     "version": {
-      "title": "Version",
-      "type": "string"
      }
     },
     "required": [
-     "greetings",
-     "home_bytes",
-     "version",
-     "commit",
-     "python",
-     "platform",
-     "started_at",
-     "folders",
-     "services"
+     "key",
+     "lat",
+     "lon",
+     "name",
+     "visits",
+     "hours",
+     "first",
+     "last"
     ],
-    "title": "PythonAppTemplateSystemInfo",
+    "title": "Place",
     "type": "object"
    },
-   "Sent": {
-    "description": "A greeting that was sent and kept. Ids grow with time and are never reused.",
+   "PlaceDetail": {
     "properties": {
-     "created": {
-      "format": "date-time",
-      "title": "Created",
+     "place": {
+      "$ref": "#/components/schemas/Place"
+     },
+     "visits": {
+      "items": {
+       "$ref": "#/components/schemas/Visit"
+      },
+      "title": "Visits",
+      "type": "array"
+     },
+     "years": {
+      "items": {
+       "$ref": "#/components/schemas/YearHours"
+      },
+      "title": "Years",
+      "type": "array"
+     }
+    },
+    "required": [
+     "place",
+     "years",
+     "visits"
+    ],
+    "title": "PlaceDetail",
+    "type": "object"
+   },
+   "PlacesSettings": {
+    "properties": {
+     "account": {
+      "title": "Account",
       "type": "string"
      },
-     "greeting": {
-      "title": "Greeting",
+     "tiles": {
+      "title": "Tiles",
       "type": "string"
      },
-     "id": {
-      "title": "Id",
-      "type": "integer"
-     },
-     "message": {
-      "title": "Message",
-      "type": "string"
-     },
-     "name": {
-      "title": "Name",
+     "timezone": {
+      "title": "Timezone",
       "type": "string"
      }
     },
     "required": [
-     "name",
-     "greeting",
-     "message",
-     "id",
-     "created"
+     "timezone",
+     "account",
+     "tiles"
     ],
-    "title": "Sent",
+    "title": "PlacesSettings",
     "type": "object"
    },
    "ServiceStatus": {
@@ -334,6 +551,336 @@
     "title": "ServiceStatus",
     "type": "object"
    },
+   "Stop": {
+    "properties": {
+     "end": {
+      "format": "date-time",
+      "title": "End",
+      "type": "string"
+     },
+     "lat": {
+      "title": "Lat",
+      "type": "number"
+     },
+     "lon": {
+      "title": "Lon",
+      "type": "number"
+     },
+     "minutes": {
+      "title": "Minutes",
+      "type": "integer"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "place": {
+      "title": "Place",
+      "type": "string"
+     },
+     "start": {
+      "format": "date-time",
+      "title": "Start",
+      "type": "string"
+     }
+    },
+    "required": [
+     "start",
+     "end",
+     "minutes",
+     "lat",
+     "lon",
+     "place",
+     "name"
+    ],
+    "title": "Stop",
+    "type": "object"
+   },
+   "SystemInfo": {
+    "additionalProperties": true,
+    "description": "What `GET /api/system` answers: what is running, where its data is, and whether its services answer.",
+    "properties": {
+     "commit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Commit"
+     },
+     "folders": {
+      "items": {
+       "$ref": "#/components/schemas/Folder"
+      },
+      "title": "Folders",
+      "type": "array"
+     },
+     "platform": {
+      "title": "Platform",
+      "type": "string"
+     },
+     "python": {
+      "title": "Python",
+      "type": "string"
+     },
+     "services": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceStatus"
+      },
+      "title": "Services",
+      "type": "array"
+     },
+     "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "version",
+     "commit",
+     "python",
+     "platform",
+     "started_at",
+     "folders",
+     "services"
+    ],
+    "title": "SystemInfo",
+    "type": "object"
+   },
+   "Trip": {
+    "properties": {
+     "end": {
+      "format": "date-time",
+      "title": "End",
+      "type": "string"
+     },
+     "from_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From Name"
+     },
+     "key": {
+      "title": "Key",
+      "type": "integer"
+     },
+     "kind": {
+      "enum": [
+       "journey",
+       "gap"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "km": {
+      "title": "Km",
+      "type": "number"
+     },
+     "minutes": {
+      "title": "Minutes",
+      "type": "integer"
+     },
+     "mode": {
+      "title": "Mode",
+      "type": "string"
+     },
+     "mode_from": {
+      "title": "Mode From",
+      "type": "string"
+     },
+     "sources": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Sources",
+      "type": "array"
+     },
+     "start": {
+      "format": "date-time",
+      "title": "Start",
+      "type": "string"
+     },
+     "to_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "To Name"
+     }
+    },
+    "required": [
+     "key",
+     "kind",
+     "start",
+     "end",
+     "minutes",
+     "km",
+     "mode",
+     "mode_from",
+     "sources",
+     "from_name",
+     "to_name"
+    ],
+    "title": "Trip",
+    "type": "object"
+   },
+   "TripDetail": {
+    "properties": {
+     "date": {
+      "format": "date",
+      "title": "Date",
+      "type": "string"
+     },
+     "end": {
+      "format": "date-time",
+      "title": "End",
+      "type": "string"
+     },
+     "from_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From Name"
+     },
+     "heights": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Heights",
+      "type": "array"
+     },
+     "key": {
+      "title": "Key",
+      "type": "integer"
+     },
+     "kind": {
+      "enum": [
+       "journey",
+       "gap"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "km": {
+      "title": "Km",
+      "type": "number"
+     },
+     "minutes": {
+      "title": "Minutes",
+      "type": "integer"
+     },
+     "mode": {
+      "title": "Mode",
+      "type": "string"
+     },
+     "mode_from": {
+      "title": "Mode From",
+      "type": "string"
+     },
+     "route": {
+      "items": {
+       "maxItems": 2,
+       "minItems": 2,
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array"
+      },
+      "title": "Route",
+      "type": "array"
+     },
+     "sources": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Sources",
+      "type": "array"
+     },
+     "speeds": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Speeds",
+      "type": "array"
+     },
+     "start": {
+      "format": "date-time",
+      "title": "Start",
+      "type": "string"
+     },
+     "to_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "To Name"
+     }
+    },
+    "required": [
+     "key",
+     "kind",
+     "start",
+     "end",
+     "minutes",
+     "km",
+     "mode",
+     "mode_from",
+     "sources",
+     "from_name",
+     "to_name",
+     "route",
+     "speeds",
+     "heights",
+     "date"
+    ],
+    "title": "TripDetail",
+    "type": "object"
+   },
    "ValidationError": {
     "properties": {
      "ctx": {
@@ -373,15 +920,203 @@
     ],
     "title": "ValidationError",
     "type": "object"
+   },
+   "Visit": {
+    "properties": {
+     "date": {
+      "format": "date",
+      "title": "Date",
+      "type": "string"
+     },
+     "end": {
+      "format": "date-time",
+      "title": "End",
+      "type": "string"
+     },
+     "minutes": {
+      "title": "Minutes",
+      "type": "integer"
+     },
+     "start": {
+      "format": "date-time",
+      "title": "Start",
+      "type": "string"
+     }
+    },
+    "required": [
+     "start",
+     "end",
+     "minutes",
+     "date"
+    ],
+    "title": "Visit",
+    "type": "object"
+   },
+   "YearHours": {
+    "properties": {
+     "hours": {
+      "title": "Hours",
+      "type": "number"
+     },
+     "year": {
+      "title": "Year",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "year",
+     "hours"
+    ],
+    "title": "YearHours",
+    "type": "object"
+   },
+   "YearTotal": {
+    "properties": {
+     "days": {
+      "title": "Days",
+      "type": "integer"
+     },
+     "journeys": {
+      "title": "Journeys",
+      "type": "integer"
+     },
+     "km": {
+      "title": "Km",
+      "type": "number"
+     },
+     "modes": {
+      "items": {
+       "$ref": "#/components/schemas/ModeTotal"
+      },
+      "title": "Modes",
+      "type": "array"
+     },
+     "year": {
+      "title": "Year",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "year",
+     "days",
+     "journeys",
+     "km",
+     "modes"
+    ],
+    "title": "YearTotal",
+    "type": "object"
    }
   }
  },
  "info": {
-  "title": "python-app-template",
+  "title": "strata-places",
   "version": "0.1.0"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/api/calendar": {
+   "get": {
+    "operationId": "get_calendar_api_calendar_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "year",
+      "required": true,
+      "schema": {
+       "maximum": 2100,
+       "minimum": 1990,
+       "title": "Year",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/DayCount"
+         },
+         "title": "Response Get Calendar Api Calendar Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Calendar"
+   }
+  },
+  "/api/config": {
+   "get": {
+    "operationId": "get_config_api_config_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Config"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Config"
+   }
+  },
+  "/api/days/{date}": {
+   "get": {
+    "operationId": "get_day_api_days__date__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "date",
+      "required": true,
+      "schema": {
+       "format": "date",
+       "title": "Date",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Day"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Day"
+   }
+  },
   "/api/health": {
    "get": {
     "operationId": "get_health_api_health_get",
@@ -402,23 +1137,13 @@
     "summary": "Get Health"
    }
   },
-  "/api/hello": {
+  "/api/journeys": {
    "get": {
-    "operationId": "get_hello_api_hello_get",
+    "operationId": "get_journeys_api_journeys_get",
     "parameters": [
      {
       "in": "query",
-      "name": "name",
-      "required": false,
-      "schema": {
-       "default": "World",
-       "title": "Name",
-       "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "greeting",
+      "name": "mode",
       "required": false,
       "schema": {
        "anyOf": [
@@ -429,113 +1154,39 @@
          "type": "null"
         }
        ],
-       "title": "Greeting"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Greeting"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Get Hello"
-   }
-  },
-  "/api/messages": {
-   "delete": {
-    "operationId": "delete_messages_api_messages_delete",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Cleared"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Delete Messages"
-   },
-   "get": {
-    "operationId": "get_messages_api_messages_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "items": {
-          "$ref": "#/components/schemas/Sent"
-         },
-         "title": "Response Get Messages Api Messages Get",
-         "type": "array"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Get Messages"
-   },
-   "post": {
-    "operationId": "post_message_api_messages_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/MessageIn"
-       }
+       "title": "Mode"
       }
      },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Sent"
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
         }
-       }
-      },
-      "description": "Successful Response"
+       ],
+       "title": "Year"
+      }
      },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Post Message"
-   }
-  },
-  "/api/messages/page": {
-   "get": {
-    "operationId": "get_messages_page_api_messages_page_get",
-    "parameters": [
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "recent",
+       "enum": [
+        "recent",
+        "longest"
+       ],
+       "title": "Sort",
+       "type": "string"
+      }
+     },
      {
       "in": "query",
       "name": "after",
@@ -543,7 +1194,7 @@
       "schema": {
        "anyOf": [
         {
-         "type": "integer"
+         "type": "string"
         },
         {
          "type": "null"
@@ -557,7 +1208,7 @@
       "name": "limit",
       "required": false,
       "schema": {
-       "default": 20,
+       "default": 30,
        "maximum": 200,
        "minimum": 1,
        "title": "Limit",
@@ -570,7 +1221,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Page_Sent_"
+         "$ref": "#/components/schemas/Page_Trip_"
         }
        }
       },
@@ -587,19 +1238,19 @@
       "description": "Validation Error"
      }
     },
-    "summary": "Get Messages Page"
+    "summary": "Get Journeys"
    }
   },
-  "/api/messages/{message_id}": {
-   "delete": {
-    "operationId": "delete_message_api_messages__message_id__delete",
+  "/api/journeys/{key}": {
+   "get": {
+    "operationId": "get_journey_api_journeys__key__get",
     "parameters": [
      {
       "in": "path",
-      "name": "message_id",
+      "name": "key",
       "required": true,
       "schema": {
-       "title": "Message Id",
+       "title": "Key",
        "type": "integer"
       }
      }
@@ -609,7 +1260,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Sent"
+         "$ref": "#/components/schemas/TripDetail"
         }
        }
       },
@@ -626,7 +1277,259 @@
       "description": "Validation Error"
      }
     },
-    "summary": "Delete Message"
+    "summary": "Get Journey"
+   }
+  },
+  "/api/lines": {
+   "get": {
+    "operationId": "get_lines_api_lines_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "year",
+      "required": true,
+      "schema": {
+       "title": "Year",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "mode",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Mode"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Line"
+         },
+         "title": "Response Get Lines Api Lines Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Lines"
+   }
+  },
+  "/api/overview": {
+   "get": {
+    "operationId": "get_overview_api_overview_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Overview"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Overview"
+   }
+  },
+  "/api/places": {
+   "get": {
+    "operationId": "get_places_api_places_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "time",
+       "enum": [
+        "time",
+        "visits",
+        "recent"
+       ],
+       "title": "Sort",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "near",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Near"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Place"
+         },
+         "title": "Response Get Places Api Places Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Places"
+   }
+  },
+  "/api/places/{key}": {
+   "get": {
+    "operationId": "get_place_api_places__key__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlaceDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Place"
+   }
+  },
+  "/api/places/{key}/name": {
+   "put": {
+    "operationId": "put_name_api_places__key__name_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NameIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlaceDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Name"
    }
   },
   "/api/settings": {
@@ -637,7 +1540,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/AppSettings"
+         "$ref": "#/components/schemas/PlacesSettings"
         }
        }
       },
@@ -686,7 +1589,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/AppSettings"
+         "$ref": "#/components/schemas/PlacesSettings"
         }
        }
       },
@@ -714,7 +1617,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/PythonAppTemplateSystemInfo"
+         "$ref": "#/components/schemas/SystemInfo"
         }
        }
       },
