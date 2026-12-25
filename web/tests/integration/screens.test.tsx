@@ -7,7 +7,7 @@ import { openApp, screen, waitFor } from '../utils/render'
 import { server } from '../utils/server'
 
 const get = (path: string, body: object) => server.use(http.get(`*${path}`, () => HttpResponse.json(body)))
-const gap = { ...trip, key: 1, kind: 'gap', from_name: null, to_name: null }
+const gap = { ...trip, key: '1', kind: 'gap', from_name: null, to_name: null }
 
 describe('years', () => {
   it('says when there is no history', async () => {
@@ -81,9 +81,9 @@ describe('journeys', () => {
   it('filters by way, year and order, with unnamed ends', async () => {
     get('/api/journeys', {
       items: [
-        { ...trip, key: 2, from_name: null },
-        { ...trip, key: 3, to_name: null },
-        { ...trip, key: 4, from_name: null, to_name: null, km: 300, minutes: 4000 },
+        { ...trip, key: '2', from_name: null },
+        { ...trip, key: '3', to_name: null },
+        { ...trip, key: '4', from_name: null, to_name: null, km: 300, minutes: 4000 },
       ],
       next: null,
     })
@@ -103,7 +103,7 @@ describe('journeys', () => {
       http.get('*/api/journeys', ({ request }) =>
         HttpResponse.json(
           new URL(request.url).searchParams.get('after')
-            ? { items: [{ ...trip, key: 5, mode: 'walking' }], next: null }
+            ? { items: [{ ...trip, key: '5', mode: 'walking' }], next: null }
             : { items: [trip], next: 'more' },
         ),
       ),
@@ -151,5 +151,44 @@ describe('places', () => {
     await waitFor(() => expect(router.state.location.pathname).toContain('/places/'))
     expect(await screen.findByRole('list', { name: 'Visits, newest first' })).toBeInTheDocument()
     expect(screen.getByText('The newest 100 of 300 visits.')).toBeInTheDocument()
+  })
+})
+
+describe('review', () => {
+  it('lists what looks wrong and hides one', async () => {
+    let said: unknown
+    server.use(
+      http.put('*/api/journeys/:key/verdict', async ({ request }) => {
+        said = await request.json()
+        return HttpResponse.json(detail)
+      }),
+    )
+    const { user } = openApp('/review')
+    expect(await screen.findByText('Very far for cycling: 900 km')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Hide' }))
+    await waitFor(() => expect(said).toEqual({ verdict: 'hidden' }))
+  })
+
+  it('shows what was judged, and takes it back', async () => {
+    get('/api/review', { items: [{ trip, reasons: [], verdict: 'hidden' }], total: 0, hidden: 1, kept: 0 })
+    openApp('/review?show=hidden')
+    expect(await screen.findByRole('button', { name: 'Show again' })).toBeInTheDocument()
+    expect(screen.getByText('Hidden by you')).toBeInTheDocument()
+  })
+
+  it('says when there is nothing', async () => {
+    get('/api/review', { items: [], total: 0, hidden: 0, kept: 0 })
+    openApp('/review')
+    expect(await screen.findByText('Nothing here')).toBeInTheDocument()
+  })
+
+  it.each([
+    [{ ...detail, verdict: 'hidden', reasons: [] }, 'Show again'],
+    [{ ...detail, verdict: null, reasons: ['Too fast'] }, 'It is right'],
+    [{ ...detail, verdict: 'kept', reasons: ['Too fast'] }, 'Flag again'],
+  ])('says so on the journey itself', async (body, button) => {
+    get('/api/journeys/:key', body)
+    openApp('/journeys/1')
+    expect(await screen.findByRole('button', { name: button })).toBeInTheDocument()
   })
 })

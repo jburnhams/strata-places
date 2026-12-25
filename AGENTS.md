@@ -4,7 +4,7 @@ This file is for people and coding agents (`CLAUDE.md` imports it). It is the ba
 
 ## What this is
 
-A FastAPI backend and React app for browsing a location history (see README). `history.py` holds every query; `models.py` the app's one table and read-only descriptions of schema `location` (owned by strata-takeout: change it there, never here). This repo is public: no real positions, places or names in code, tests or docs.
+A FastAPI backend and React app for browsing a location history (see README). `history.py` holds every query; `models.py` the app's own tables (place names, verdicts) and read-only descriptions of schema `location` (owned by strata-takeout: change it there, never here). This repo is public: no real positions, places or names in code, tests or docs.
 
 ## Rules for every change
 

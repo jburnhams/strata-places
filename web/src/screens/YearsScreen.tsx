@@ -54,7 +54,7 @@ function YearMap({ year }: { year: number }) {
   const routes = useMemo(
     () =>
       (data ?? []).map(l => ({
-        id: String(l.key),
+        id: l.key,
         label: `${title(l.mode)}, ${l.date}, ${km(l.km)}`,
         points: l.route,
         colour: modeColour(l.mode),

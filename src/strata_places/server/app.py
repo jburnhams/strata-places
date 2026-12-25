@@ -1,5 +1,5 @@
 """The server: `places serve`. From strata-python: health, settings, system, error answers and the web app's pages.
-This app's own routes read the location history (`history`); the only write is a place's name."""
+This app's own routes read the location history (`history`); the only writes are a place's name and a verdict on a journey."""
 
 import datetime as dt
 import os
@@ -13,7 +13,7 @@ from strata_python.contracts import Page
 from strata_python.db.web import DbSession, add_database
 
 from strata_places import __version__, db, settings
-from strata_places.history import Day, DayCount, History, Line, Overview, Place, PlaceDetail, Trip, TripDetail
+from strata_places.history import Day, DayCount, History, Line, Overview, Place, PlaceDetail, Review, Trip, TripDetail
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
@@ -23,6 +23,10 @@ COMMIT = web.source_commit(__file__)
 
 class NameIn(BaseModel):
     name: str
+
+
+class VerdictIn(BaseModel):
+    verdict: Literal["hidden", "kept"] | None
 
 
 class Config(BaseModel):
@@ -75,8 +79,16 @@ def create_app() -> FastAPI:
         return h.journeys(mode, year, sort, after, limit)
 
     @app.get("/api/journeys/{key}")
-    def get_journey(h: Reads, key: int) -> TripDetail:
+    def get_journey(h: Reads, key: str) -> TripDetail:
         return h.journey(key)
+
+    @app.get("/api/review")
+    def get_review(h: Reads, show: Literal["flagged", "hidden", "kept"] = "flagged") -> Review:
+        return h.review(show)
+
+    @app.put("/api/journeys/{key}/verdict")
+    def put_verdict(h: Reads, key: str, b: VerdictIn) -> TripDetail:
+        return h.judge(key, b.verdict)
 
     @app.get("/api/lines")
     def get_lines(h: Reads, year: int, mode: str | None = None) -> list[Line]:

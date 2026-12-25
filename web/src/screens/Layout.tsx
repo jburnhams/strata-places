@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarRange, MapPin, Route } from 'lucide-react'
+import { CalendarDays, CalendarRange, Flag, MapPin, Route } from 'lucide-react'
 import { Outlet } from 'react-router'
 import { AppShell, type NavItem } from 'strata-react'
 
@@ -7,6 +7,7 @@ export const nav: NavItem[] = [
   { to: '/day', label: 'Day', icon: CalendarDays },
   { to: '/journeys', label: 'Journeys', icon: Route },
   { to: '/places', label: 'Places', icon: MapPin },
+  { to: '/review', label: 'Review', icon: Flag },
 ]
 
 export function Layout() {

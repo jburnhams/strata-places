@@ -1,5 +1,5 @@
 // A small made-up history: two places and the way between them.
-import type { Day, Line, Overview, Place, PlaceDetail, Trip, TripDetail } from '../api'
+import type { Day, Line, Overview, Place, PlaceDetail, Review, Trip, TripDetail } from '../api'
 
 const route: [number, number][] = [
   [51.0, -1.0],
@@ -9,7 +9,7 @@ const route: [number, number][] = [
 ]
 
 export const trip: Trip = {
-  key: 1740819600,
+  key: '1740819600-1740820800',
   kind: 'journey',
   start: '2025-03-01T09:00:00Z',
   end: '2025-03-01T09:20:00Z',
@@ -22,7 +22,15 @@ export const trip: Trip = {
   to_name: 'Office',
 }
 
-export const detail: TripDetail = { ...trip, route, speeds: [0, 14, 18, 12], heights: [10, 14, 20, 16], date: '2025-03-01' }
+export const detail: TripDetail = {
+  ...trip,
+  reasons: [],
+  verdict: null,
+  route,
+  speeds: [0, 14, 18, 12],
+  heights: [10, 14, 20, 16],
+  date: '2025-03-01',
+}
 
 export const place: Place = {
   key: '51.00000,-1.00000',
@@ -66,6 +74,13 @@ export const overview: Overview = {
     { year: 2025, days: 2, journeys: 2, km: 20.4, modes: [{ mode: 'cycling', journeys: 2, km: 20.4 }] },
     { year: 2024, days: 1, journeys: 1, km: 100, modes: [{ mode: 'train', journeys: 1, km: 100 }] },
   ],
+}
+
+export const review: Review = {
+  items: [{ trip: { ...trip, km: 900 }, reasons: ['Very far for cycling: 900 km'], verdict: null }],
+  total: 2,
+  hidden: 0,
+  kept: 0,
 }
 
 export const lines: Line[] = [{ key: trip.key, date: '2025-03-01', mode: 'cycling', km: 3.4, route }]

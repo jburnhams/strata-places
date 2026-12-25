@@ -1,12 +1,13 @@
 import datetime as dt
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, insert, update
 from strata_python.testing import assert_openapi_current
 
-from strata_places import cli, settings
+from strata_places import cli, settings, suspect
 from strata_places.models import SOURCE_SCHEMA, journeys, points, stays, tracks
 from strata_places.server import app as server_app
 from strata_places.server.app import create_app
@@ -56,6 +57,7 @@ def test_journeys_page_by_cursor_and_open_one(client: TestClient):
     assert len(one["route"]) == len(one["speeds"]) == len(one["heights"]) > 2
     assert max(one["speeds"]) > 5
     assert client.get("/api/journeys/1").status_code == 404
+    assert client.get("/api/journeys/nonsense").status_code == 404
     assert [line["mode"] for line in client.get("/api/lines?year=2025").json()] == ["cycling", "running"]
     assert client.get("/api/lines?year=2025&mode=running").json()[0]["mode"] == "running"
     assert client.get("/api/lines?year=2001").json() == []
@@ -137,3 +139,48 @@ def test_an_activity_is_drawn_from_its_own_recording(client: TestClient, seeded:
             c.execute(insert(points).values(account="me", at=T0 + dt.timedelta(minutes=60 + n, seconds=30),
                       lat=57.0, lon=-4.0, used=True, source="watch", ext_id="other"))  # fmt: skip
     assert client.get(f"/api/journeys/{key}").json()["route"] == before
+
+
+def test_wrong_journeys_are_flagged_and_can_be_hidden(client: TestClient, seeded: Engine):
+    with history_of(seeded).begin() as c:  # a swim of 900 km while cycling somewhere else
+        c.execute(insert(journeys).values(account="me", kind="journey", start_at=T0 + dt.timedelta(minutes=65),
+                  end_at=T0 + dt.timedelta(minutes=75), start_lat=57.0, start_lon=-4.0, end_lat=57.0, end_lon=-4.0,
+                  distance_m=900_000.0, fixes=2, mode="swimming", mode_from="activity", sources=["x"]))  # fmt: skip
+    review = client.get("/api/review").json()
+    assert (review["total"], [i["trip"]["mode"] for i in review["items"]]) == (2, ["swimming", "cycling"])
+    swim, ride = (i["trip"]["key"] for i in review["items"])
+    assert len(review["items"][0]["reasons"]) == 3  # too fast, very far, and at the same time as the ride
+    before = client.get("/api/overview").json()["km"]
+    hidden = client.put(f"/api/journeys/{swim}/verdict", json={"verdict": "hidden"}).json()
+    assert hidden["verdict"] == "hidden"
+    assert client.get("/api/review").json()["total"] == 0  # the ride is no longer accused by it
+    assert client.get("/api/overview").json()["km"] == pytest.approx(before - 900, abs=0.2)
+    assert [t["mode"] for t in client.get("/api/journeys").json()["items"]] == ["running", "cycling"]
+    assert "swimming" not in client.get("/api/config").json()["modes"]
+    assert len(client.get("/api/days/2025-03-01").json()["entries"]) == 5
+    client.put(f"/api/journeys/{ride}/verdict", json={"verdict": "kept"})
+    counts = client.get("/api/review?show=kept").json()
+    assert (counts["total"], counts["hidden"], counts["kept"]) == (0, 1, 1)
+    assert counts["items"][0]["trip"]["key"] == ride
+    assert client.get("/api/review?show=hidden").json()["items"][0]["trip"]["key"] == swim
+    client.put(f"/api/journeys/{swim}/verdict", json={"verdict": None})
+    assert client.get("/api/overview").json()["km"] == pytest.approx(before, abs=0.2)
+    assert client.put("/api/journeys/5/verdict", json={"verdict": "hidden"}).status_code == 404
+    gap = next(e["trip"]["key"] for e in client.get("/api/days/2025-03-02").json()["entries"]
+               if e["trip"] and e["trip"]["kind"] == "gap")  # fmt: skip
+    assert client.put(f"/api/journeys/{gap}/verdict", json={"verdict": "hidden"}).status_code == 400
+
+
+def test_being_on_the_way_is_not_being_in_two_places():
+    def at(minutes):
+        return T0 + dt.timedelta(minutes=minutes)
+
+    def row(i, start, end, a, b, mode):
+        return SimpleNamespace(
+            id=i, start_at=at(start), end_at=at(end), start_lat=a, start_lon=0.0, end_lat=b, end_lon=0.0, mode=mode,
+            distance_m=500.0,
+        )  # fmt: skip
+
+    train, walk = row(1, 0, 360, 51.0, 55.0, "train"), row(2, 300, 310, 54.0, 54.0, "walking")
+    assert suspect.reasons([train, walk]) == {}
+    assert set(suspect.reasons([row(1, 0, 360, 51.0, 51.0, "walking"), walk])) == {1, 2}

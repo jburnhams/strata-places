@@ -105,6 +105,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/journeys/{key}/verdict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Verdict */
+        put: operations["put_verdict_api_journeys__key__verdict_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lines": {
         parameters: {
             query?: never;
@@ -183,6 +200,23 @@ export interface paths {
         get?: never;
         /** Put Name */
         put: operations["put_name_api_places__key__name_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Review */
+        get: operations["get_review_api_review_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -311,7 +345,7 @@ export interface components {
              */
             date: string;
             /** Key */
-            key: number;
+            key: string;
             /** Km */
             km: number;
             /** Mode */
@@ -402,6 +436,17 @@ export interface components {
             /** Timezone */
             timezone: string;
         };
+        /** Review */
+        Review: {
+            /** Hidden */
+            hidden: number;
+            /** Items */
+            items: components["schemas"]["Suspect"][];
+            /** Kept */
+            kept: number;
+            /** Total */
+            total: number;
+        };
         /**
          * ServiceStatus
          * @description Another strata service this app calls, as its health endpoint answered just now.
@@ -441,6 +486,14 @@ export interface components {
              */
             start: string;
         };
+        /** Suspect */
+        Suspect: {
+            /** Reasons */
+            reasons: string[];
+            trip: components["schemas"]["Trip"];
+            /** Verdict */
+            verdict: ("hidden" | "kept") | null;
+        };
         /**
          * SystemInfo
          * @description What `GET /api/system` answers: what is running, where its data is, and whether its services answer.
@@ -476,7 +529,7 @@ export interface components {
             /** From Name */
             from_name: string | null;
             /** Key */
-            key: number;
+            key: string;
             /**
              * Kind
              * @enum {string}
@@ -517,7 +570,7 @@ export interface components {
             /** Heights */
             heights: (number | null)[];
             /** Key */
-            key: number;
+            key: string;
             /**
              * Kind
              * @enum {string}
@@ -531,6 +584,8 @@ export interface components {
             mode: string;
             /** Mode From */
             mode_from: string;
+            /** Reasons */
+            reasons: string[];
             /** Route */
             route: [
                 number,
@@ -547,6 +602,8 @@ export interface components {
             start: string;
             /** To Name */
             to_name: string | null;
+            /** Verdict */
+            verdict: ("hidden" | "kept") | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -560,6 +617,11 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VerdictIn */
+        VerdictIn: {
+            /** Verdict */
+            verdict: ("hidden" | "kept") | null;
         };
         /** Visit */
         Visit: {
@@ -754,11 +816,46 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                key: number;
+                key: string;
             };
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_verdict_api_journeys__key__verdict_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerdictIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -919,6 +1016,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlaceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_review_api_review_get: {
+        parameters: {
+            query?: {
+                show?: "flagged" | "hidden" | "kept";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
                 };
             };
             /** @description Validation Error */

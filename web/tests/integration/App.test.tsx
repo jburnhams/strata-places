@@ -11,7 +11,7 @@ describe('the screens', () => {
   it('shows a day in order, with links on', async () => {
     openApp('/day?d=2025-03-01')
     expect(await screen.findByRole('link', { name: 'Home' })).toHaveAttribute('href', `/places/51.00000,-1.00000`)
-    expect(screen.getByRole('link', { name: 'Cycling' })).toHaveAttribute('href', '/journeys/1740819600')
+    expect(screen.getByRole('link', { name: 'Cycling' })).toHaveAttribute('href', '/journeys/1740819600-1740820800')
   })
 
   it('lists journeys and opens one', async () => {

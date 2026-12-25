@@ -5,6 +5,7 @@ import { CursorScope, DataView, EmptyState, format, geo, LineChart, PageHeader, 
 import { RouteMap } from 'strata-react/map'
 import { api, clock, duration, km, modeColour, shortDate, title, type TripDetail } from '../api'
 import { useConfig } from '../useConfig'
+import { VerdictButtons } from '../VerdictButtons'
 
 function Detail({ trip }: { trip: TripDetail }) {
   const { tiles, zone } = useConfig()
@@ -23,6 +24,13 @@ function Detail({ trip }: { trip: TripDetail }) {
   }, [trip])
   return (
     <CursorScope>
+      {(trip.reasons.length > 0 || trip.verdict === 'hidden') && (
+        <p role="note" className="type-body-sm">
+          {trip.verdict === 'hidden' ? 'Hidden: left out of totals, maps and lists. ' : ''}
+          {trip.reasons.join('. ')}
+        </p>
+      )}
+      {trip.kind === 'journey' && <VerdictButtons journey={trip.key} verdict={trip.verdict} flagged={trip.reasons.length > 0} />}
       <p className="type-body-sm">
         <TextLink to={`/day?d=${trip.date}`}>{shortDate(trip.start, zone)}</TextLink>, {clock(trip.start, zone)} to {clock(trip.end, zone)}.{' '}
         {km(trip.km)} in {duration(trip.minutes)}
@@ -67,7 +75,7 @@ function Detail({ trip }: { trip: TripDetail }) {
 }
 
 export function JourneyScreen() {
-  const key = Number(useParams().key)
+  const key = useParams().key!
   const trip = useLoad({ queryKey: ['journey', key], queryFn: ({ signal }) => api.get('/api/journeys/{key}', { path: { key }, signal }) })
   return (
     <>

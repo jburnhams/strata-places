@@ -50,7 +50,7 @@ export function JourneysScreen() {
         query: { mode: mode || null, year: year ? Number(year) : null, sort, after: cursor === undefined ? null : String(cursor) },
         signal,
       }),
-    itemKey: (t: Trip) => String(t.key),
+    itemKey: (t: Trip) => t.key,
     ...apiPage<Trip>(),
   })
   return (

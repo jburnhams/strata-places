@@ -2,6 +2,13 @@
 
 ## 2026-12-25
 
+**Review:** journeys that cannot be right (too fast, too far, or two places at once) are flagged, and can be hidden or kept. Hidden ones leave totals, maps and lists. Asked: flag them and have a screen to hide them.
+
+- **new** `src/strata_places/suspect.py`: the rules. **new** migration `verdicts`; `models.py`: the table.
+- `history.py`, `server/app.py`: `/api/review`, `/api/journeys/{key}/verdict`; a journey's key is now "began-ended".
+- **new** `web/src/screens/ReviewScreen.tsx`, `web/src/VerdictButtons.tsx`; `JourneyScreen.tsx`, `Layout.tsx`, `routes.tsx`, mocks, stories, visual routes and baselines.
+- `README.md`, `AGENTS.md`, tests.
+
 **An activity is drawn from its own recording.** Two recordings at once, far apart, made routes jump between them.
 
 ## 2026-12-24

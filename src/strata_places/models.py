@@ -1,4 +1,4 @@
-"""The app's one table of its own, and read-only descriptions of the tables it browses.
+"""The app's own tables, and read-only descriptions of the tables it browses.
 
 `place_names` is what a person called a place. Places are worked out afresh from the stays, so a name is kept by
 position, not by an id.
@@ -23,6 +23,19 @@ class PlaceName(Base):
     lat: Mapped[float] = mapped_column(Float)
     lon: Mapped[float] = mapped_column(Float)
     name: Mapped[str] = mapped_column(String(120))
+    updated: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Verdict(Base):
+    """What a person said of a journey: hidden (left out of everything) or kept (no longer pointed out). Held by its
+    times, as a rebuild of the history gives it a new id."""
+
+    __tablename__ = "verdicts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, init=False)
+    start_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    end_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    verdict: Mapped[str] = mapped_column(String(8))
     updated: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
 
 
