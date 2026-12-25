@@ -3,11 +3,11 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, insert
+from sqlalchemy import Engine, insert, update
 from strata_python.testing import assert_openapi_current
 
 from strata_places import cli, settings
-from strata_places.models import SOURCE_SCHEMA, stays
+from strata_places.models import SOURCE_SCHEMA, journeys, points, stays, tracks
 from strata_places.server import app as server_app
 from strata_places.server.app import create_app
 from tests.conftest import T0
@@ -124,3 +124,16 @@ def test_days_covered_by_something_long_are_not_skipped(client: TestClient, seed
     assert client.get("/api/days/2025-03-20").json()["previous"] == "2025-03-18"
     assert client.get("/api/days/2025-03-13").json()["next"] == "2025-03-14"
     assert client.get("/api/days/2025-03-13").json()["previous"] == "2025-03-12"
+
+
+def test_an_activity_is_drawn_from_its_own_recording(client: TestClient, seeded: Engine):
+    key = client.get("/api/journeys?mode=cycling").json()["items"][0]["key"]
+    before = client.get(f"/api/journeys/{key}").json()["route"]
+    with history_of(seeded).begin() as c:
+        c.execute(insert(tracks).values(id=1, source="watch", ext_id="ride"))
+        c.execute(update(points).values(source="watch", ext_id="ride"))
+        c.execute(update(journeys).where(journeys.c.mode == "cycling").values(track_id=1))
+        for n in range(5):  # someone else's recording at the same time, far away
+            c.execute(insert(points).values(account="me", at=T0 + dt.timedelta(minutes=60 + n, seconds=30),
+                      lat=57.0, lon=-4.0, used=True, source="watch", ext_id="other"))  # fmt: skip
+    assert client.get(f"/api/journeys/{key}").json()["route"] == before

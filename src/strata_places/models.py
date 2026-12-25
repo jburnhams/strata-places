@@ -46,9 +46,14 @@ journeys = Table(
     Column("sources", JSON), Column("track_id", Integer),
 )  # fmt: skip
 
+tracks = Table(
+    "tracks", source,
+    Column("id", Integer, primary_key=True), Column("source", String(32)), Column("ext_id", String(300)),
+)  # fmt: skip
+
 points = Table(
     "points", source,
     Column("id", Integer, primary_key=True), Column("account", String(32)), Column("at", DateTime(timezone=True)),
     Column("lat", Float), Column("lon", Float), Column("ele", Float), Column("accuracy_m", Float),
-    Column("used", Boolean), Column("doubt", String(32)),
+    Column("used", Boolean), Column("doubt", String(32)), Column("source", String(32)), Column("ext_id", Text),
 )  # fmt: skip

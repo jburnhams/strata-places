@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from strata_python import geo
 from strata_python.contracts import ApiModel, Page
 
-from strata_places.models import PlaceName, journeys, points, stays
+from strata_places.models import PlaceName, journeys, points, stays, tracks
 
 PLACE_METRES = 150
 VAGUE_METRES = 500
@@ -261,9 +261,19 @@ class History:
             to_name=self.name_of(places.near(r.end_lat, r.end_lon, PLACE_METRES * 2), names),
         )  # fmt: skip
 
-    def _fixes(self, start: dt.datetime, end: dt.datetime) -> list[Any]:
+    def _route(self, r: Any) -> list[Any]:
+        """A journey's positions: an activity's own recording where it has one, else all there are in its time."""
+        start, end = utc(r.start_at), utc(r.end_at)
+        if r.track_id is not None:
+            t = self.s.execute(select(tracks.c.source, tracks.c.ext_id).where(tracks.c.id == r.track_id)).first()
+            if t and len(own := self._fixes(start, end, points.c.source == t.source, points.c.ext_id == t.ext_id)) > 1:
+                return own
+        return self._fixes(start, end)
+
+    def _fixes(self, start: dt.datetime, end: dt.datetime, *where: Any) -> list[Any]:
         q = select(points.c.at, points.c.lat, points.c.lon, points.c.ele).where(
             points.c.account == self.account,
+            *where,
             points.c.at >= start,
             points.c.at <= end,
             points.c.used,
@@ -296,7 +306,7 @@ class History:
             if trip.kind == "journey":
                 if trip.start >= start:  # counted on the day it began, as in the calendar
                     km += trip.km
-                fixes = self._fixes(trip.start, trip.end)
+                fixes = self._route(r)
                 route = geo.simplify([(f.lat, f.lon) for f in fixes], ROUTE_TOLERANCE_M)
             else:
                 route = [(r.start_lat, r.start_lon), (r.end_lat, r.end_lon)]
@@ -409,7 +419,7 @@ class History:
         if row is None:
             raise KeyError("no such journey")
         trip = self._trip(row, self.names())
-        fixes = self._fixes(trip.start, trip.end) if trip.kind == "journey" else []
+        fixes = self._route(row) if trip.kind == "journey" else []
         full = [(f.lat, f.lon) for f in fixes]
         kept = set(geo.simplify(full, ROUTE_TOLERANCE_M / 2))
         route: Route = []
@@ -447,7 +457,7 @@ class History:
         q = select(journeys).where(*where).order_by(journeys.c.distance_m.desc()).limit(limit)
         lines: list[Line] = []
         for r in sorted(self.s.execute(q).all(), key=lambda r: r.start_at):
-            fixes = self._fixes(utc(r.start_at), utc(r.end_at))  # this journey's only, not the whole year's
+            fixes = self._route(r)  # this journey's only, not the whole year's
             route = geo.simplify([(f.lat, f.lon) for f in fixes], 40)
             if len(route) > 1:
                 lines.append(
