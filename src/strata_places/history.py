@@ -192,6 +192,16 @@ def position(key: str) -> tuple[float, float]:
 
 
 @dataclass
+class Absorbed:
+    """A place merged into another, as it was on its own."""
+
+    merge: int
+    at: tuple[float, float]
+    name: str | None
+    visits: int
+
+
+@dataclass
 class Spot:
     """One place: its cluster of stays."""
 
@@ -200,7 +210,7 @@ class Spot:
     stays: list[Any]
     name: str | None
     moved: tuple[float, float] | None = None
-    merged: list[tuple[int, str | None, int]] = field(default_factory=list[tuple[int, str | None, int]])
+    merged: list["Absorbed"] = field(default_factory=list["Absorbed"])
 
     @property
     def shown(self) -> tuple[float, float]:
@@ -227,11 +237,16 @@ class Places:
             spot = Spot(c.at, c.weight, members, max(named, key=named.__getitem__, default=None))
             self.spots.append(spot)
         anchors = {spot.at: spot for spot in self.spots}  # every place found, to the one it is now part of
-        found = _Grid((at, at) for at in anchors)
+        self.found = _Grid((at, at) for at in anchors)
+        visits = {at: len(spot.stays) for at, spot in anchors.items()}
 
         def at_(lat: float, lon: float) -> Spot | None:
-            near = found.within((lat, lon), PLACE_METRES)
-            return anchors[near[0][1]] if near else None
+            own = self.own(lat, lon)
+            return anchors[own] if own else None
+
+        for m in moves:  # before merging: a position belongs to the place it was given for, not to what takes it in
+            if spot := at_(m.lat, m.lon):
+                spot.moved = (m.to_lat, m.to_lon)
 
         for m in merges:
             gone, into = at_(m.from_lat, m.from_lon), at_(m.into_lat, m.into_lon)
@@ -239,19 +254,22 @@ class Places:
                 continue
             into.stays = sorted(into.stays + gone.stays, key=lambda r: r.start_at)
             into.seconds += gone.seconds
-            into.merged += [(m.id, gone.name, len(gone.stays)), *gone.merged]
+            into.merged += [Absorbed(m.id, gone.at, gone.name, visits[gone.at]), *gone.merged]
+            into.name = into.name or gone.name
             for at, spot in anchors.items():
                 if spot is gone:
                     anchors[at] = into
-        for m in moves:
-            if spot := at_(m.lat, m.lon):
-                spot.moved = (m.to_lat, m.to_lon)
         self.spots = sorted({id(s): s for s in anchors.values()}.values(), key=lambda s: -s.seconds)
         for spot in self.spots:
             for r in spot.stays:
                 self.of_stay[utc(r.start_at)] = spot
         moved = [(spot.moved, spot) for spot in self.spots if spot.moved]
         self.index = _Grid([*anchors.items(), *moved])
+
+    def own(self, lat: float, lon: float) -> tuple[float, float] | None:
+        """The place as found, before any merge, that something saved at this position belongs to."""
+        near = self.found.within((lat, lon), PLACE_METRES)
+        return near[0][1] if near else None
 
     def within(self, at: tuple[float, float], metres: float) -> list[tuple[float, Spot]]:
         """Each place within reach once, nearest first."""
@@ -679,7 +697,7 @@ class History:
         return PlaceDetail(
             place=self._place(spot, names), years=years, visits=visits, moved=spot.moved is not None,
             nearby=sorted(nearby, key=lambda n: n.metres)[:20],
-            merged=[Merged(id=i, name=n, visits=v) for i, n, v in spot.merged],
+            merged=[Merged(id=m.merge, name=self._given(m.at) or m.name, visits=m.visits) for m in spot.merged],
         )  # fmt: skip
 
     def rename(self, key: str, name: str) -> PlaceDetail:
@@ -688,19 +706,26 @@ class History:
         if len(name) > 120:
             raise ValueError("Use at most 120 characters for the name.")
         spot = self._spot(key)
+        places = self.places
         for n in self.s.scalars(select(PlaceName)).all():
-            if (owner := self._owner(n)) and owner.at == spot.at:
+            if places.own(n.lat, n.lon) == spot.at:  # names of places merged in are kept for separating
                 self.s.execute(delete(PlaceName).where(PlaceName.id == n.id))
         if name:
             self.s.add(PlaceName(lat=spot.at[0], lon=spot.at[1], name=name, updated=dt.datetime.now(dt.UTC)))
         self.s.commit()
         return self.place(key)
 
+    def _given(self, at: tuple[float, float]) -> str | None:
+        """The name the person gave the place found at `at`."""
+        places = self.places
+        return next((n.name for n in self.s.scalars(select(PlaceName)) if places.own(n.lat, n.lon) == at), None)
+
     def move(self, key: str, to: tuple[float, float] | None) -> PlaceDetail:
         """Say where a place really is; None goes back to where its recorded positions put it."""
         spot = self._spot(key)
+        places = self.places  # once: deleting changes what it would be rebuilt from
         for m in self._moved():
-            if self.places.near(m.lat, m.lon) is spot:
+            if places.own(m.lat, m.lon) == spot.at:
                 self.s.delete(m)
         if to:
             now = dt.datetime.now(dt.UTC)
@@ -722,7 +747,7 @@ class History:
 
     def separate(self, key: str, merge_id: int) -> PlaceDetail:
         spot = self._spot(key)
-        if merge_id not in [i for i, _, _ in spot.merged]:
+        if merge_id not in [m.merge for m in spot.merged]:
             raise KeyError(f"no such merge: {merge_id}")
         self.s.execute(delete(PlaceMerge).where(PlaceMerge.id == merge_id))
         self.s.commit()

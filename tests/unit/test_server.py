@@ -228,3 +228,23 @@ def test_places_can_be_merged_and_separated(client: TestClient, seeded: Engine):
     assert apart["place"]["visits"] == home["visits"]
     assert [n["name"] for n in apart["nearby"]] == ["Shed"]
     assert client.delete(f"{url}/merge/999").status_code == 404
+
+
+def test_a_merged_place_keeps_its_own_name_and_position(client: TestClient, seeded: Engine):
+    plain = history_of(seeded)
+    with plain.begin() as c:
+        c.execute(insert(stays).values(account="me", start_at=T0 + dt.timedelta(days=30),
+                  end_at=T0 + dt.timedelta(days=31), lat=51.003, lon=-1.0, name="Shed"))  # fmt: skip
+    home, shed = (next(p for p in client.get("/api/places").json() if p["name"] == n) for n in ("Home", "Shed"))
+    client.put(f"/api/places/{shed['key']}/name", json={"name": "Barn"})
+    client.put(f"/api/places/{shed['key']}/position", json={"at": {"lat": 51.004, "lon": -1.0}})
+    url = f"/api/places/{home['key']}"
+    merged = client.post(f"{url}/merge", json={"other": shed["key"]}).json()
+    assert (merged["moved"], merged["place"]["lat"]) == (False, home["lat"])
+    assert [m["name"] for m in merged["merged"]] == ["Barn"]
+    client.put(f"{url}/name", json={"name": "Den"})
+    client.put(f"{url}/position", json={"at": {"lat": 51.0001, "lon": -1.0}})
+    client.put(f"{url}/position", json={"at": None})
+    client.delete(f"{url}/merge/{merged['merged'][0]['id']}")
+    apart = client.get(f"/api/places/{shed['key']}").json()
+    assert (apart["place"]["name"], apart["moved"], apart["place"]["lat"]) == ("Barn", True, 51.004)

@@ -161,7 +161,7 @@ function Detail({ detail }: { detail: PlaceDetail }) {
         {format.integer(place.visits)} visits, {duration(Math.round(place.hours * 60))} in all, from {place.first} to {place.last}.
       </p>
       <Rename detail={detail} />
-      <Where detail={detail} />
+      <Where key={place.key} detail={detail} />
       <Neighbours detail={detail} />
       <BarList label="Hours here each year" sort="none" items={years} formatValue={h => `${format.integer(h)} h`} />
       {place.visits > 100 && <p className="type-caption text-muted-foreground">The newest 100 of {format.integer(place.visits)} visits.</p>}
