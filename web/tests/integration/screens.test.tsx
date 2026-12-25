@@ -214,6 +214,7 @@ describe('correcting a place', () => {
     const other = { key: '51.00100,-1.00000', lat: 51.001, lon: -1, name: 'Shed', visits: 2, metres: 111 }
     get('/api/places/:key', { ...placeDetail, nearby: [other] })
     const { user, router } = openApp(at)
+    expect(await screen.findByRole('button', { name: /^Home/ })).toHaveAttribute('aria-pressed', 'true')
     await user.click(await screen.findByRole('button', { name: /^Shed/ }))
     await waitFor(() => expect(router.state.location.pathname).toContain('51.00100'))
   })

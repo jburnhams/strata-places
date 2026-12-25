@@ -71,7 +71,13 @@ function Where({ detail }: { detail: PlaceDetail }) {
   const [chosen, setChosen] = useState<[number, number] | null>(null)
   const markers = useMemo(
     () => [
-      { id: key, at: chosen ?? ([place.lat, place.lon] as [number, number]), label: place.name ?? 'This place' },
+      {
+        id: key,
+        at: chosen ?? ([place.lat, place.lon] as [number, number]),
+        label: place.name ?? 'This place',
+        selected: true, // larger, ringed and on top, among its neighbours
+        colour: 'var(--danger)',
+      },
       ...nearby.map(n => ({ id: n.key, at: [n.lat, n.lon] as [number, number], label: n.name ?? 'Unnamed place' })),
     ],
     [key, place, nearby, chosen],
