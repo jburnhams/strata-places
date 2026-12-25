@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from strata_python import web
 from strata_python.contracts import Page
 from strata_python.db.web import DbSession, add_database
@@ -27,6 +27,19 @@ class NameIn(BaseModel):
 
 class VerdictIn(BaseModel):
     verdict: Literal["hidden", "kept"] | None
+
+
+class Point(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+
+
+class PositionIn(BaseModel):
+    at: Point | None
+
+
+class MergeIn(BaseModel):
+    other: str  # the key of the place to take into this one
 
 
 class Config(BaseModel):
@@ -107,6 +120,18 @@ def create_app() -> FastAPI:
     @app.get("/api/places/{key}")
     def get_place(h: Reads, key: str) -> PlaceDetail:
         return h.place(key)
+
+    @app.put("/api/places/{key}/position")
+    def put_position(h: Reads, key: str, b: PositionIn) -> PlaceDetail:
+        return h.move(key, (b.at.lat, b.at.lon) if b.at else None)
+
+    @app.post("/api/places/{key}/merge")
+    def post_merge(h: Reads, key: str, b: MergeIn) -> PlaceDetail:
+        return h.merge(key, b.other)
+
+    @app.delete("/api/places/{key}/merge/{merge_id}")
+    def delete_merge(h: Reads, key: str, merge_id: int) -> PlaceDetail:
+        return h.separate(key, merge_id)
 
     @app.put("/api/places/{key}/name")
     def put_name(h: Reads, key: str, b: NameIn) -> PlaceDetail:

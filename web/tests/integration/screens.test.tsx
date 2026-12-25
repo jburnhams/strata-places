@@ -142,6 +142,7 @@ describe('places', () => {
   it('opens a place from the map and counts hours by year', async () => {
     const visit = placeDetail.visits[0]
     get('/api/places/:key', {
+      ...placeDetail,
       place: { ...place, visits: 300 },
       years: [{ year: 2025, hours: 18 }],
       visits: [visit, { ...visit, start: '2025-02-01T00:00:00Z' }, { ...visit, start: '2024-01-01T00:00:00Z', date: '2024-01-01' }],
@@ -151,6 +152,70 @@ describe('places', () => {
     await waitFor(() => expect(router.state.location.pathname).toContain('/places/'))
     expect(await screen.findByRole('list', { name: 'Visits, newest first' })).toBeInTheDocument()
     expect(screen.getByText('The newest 100 of 300 visits.')).toBeInTheDocument()
+  })
+})
+
+describe('correcting a place', () => {
+  const at = `/places/${place.key}`
+  const map = (container: HTMLElement) => container.querySelector<HTMLElement>('.leaflet-container')!
+
+  function record() {
+    const said: { method: string; path: string; body: string }[] = []
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'GET') return
+      void request
+        .clone()
+        .text()
+        .then(body => said.push({ method: request.method, path: new URL(request.url).pathname, body }))
+    })
+    return said
+  }
+
+  it('puts it where the map is clicked', async () => {
+    const said = record()
+    const { user, container } = openApp(at)
+    await user.click(await screen.findByRole('button', { name: 'Set its true position' }))
+    await waitFor(() => expect(map(container)).toHaveClass('strata-map-picking'))
+    fireEvent.keyDown(map(container), { key: 'Enter' })
+    await user.click(await screen.findByRole('button', { name: 'Save position' }))
+    await waitFor(() => expect(said).toHaveLength(1))
+    expect(said[0].method).toBe('PUT')
+    expect(JSON.parse(said[0].body).at.lat).toBeCloseTo(place.lat, 3)
+    expect(await screen.findByRole('button', { name: 'Set its true position' })).toBeInTheDocument()
+  })
+
+  it('gives up with Cancel or Escape, and goes back to the recorded position', async () => {
+    const said = record()
+    get('/api/places/:key', { ...placeDetail, moved: true })
+    const { user, container } = openApp(at)
+    await user.click(await screen.findByRole('button', { name: 'Set its true position' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(screen.getByRole('button', { name: 'Set its true position' }))
+    await waitFor(() => expect(map(container)).toHaveClass('strata-map-picking'))
+    fireEvent.keyDown(map(container), { key: 'Escape' })
+    await user.click(await screen.findByRole('button', { name: 'Use the recorded position' }))
+    await waitFor(() => expect(said.map(s => JSON.parse(s.body))).toEqual([{ at: null }]))
+  })
+
+  it('lists what is nearby, merges it, and separates it again', async () => {
+    const said = record()
+    const other = { key: '51.00300,-1.00000', lat: 51.003, lon: -1, name: null, visits: 2, metres: 334 }
+    get('/api/places/:key', { ...placeDetail, nearby: [other], merged: [{ id: 7, name: null, visits: 1 }] })
+    const { user } = openApp(at)
+    expect(await screen.findByText(/334 m away/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Merge into this place' }))
+    await user.click(screen.getByRole('button', { name: 'Separate again' }))
+    await waitFor(() => expect(said.map(s => s.method)).toEqual(['POST', 'DELETE']))
+    expect(JSON.parse(said[0].body)).toEqual({ other: other.key })
+    expect(said[1].path.endsWith('/merge/7')).toBe(true)
+  })
+
+  it('opens a nearby place from its marker', async () => {
+    const other = { key: '51.00100,-1.00000', lat: 51.001, lon: -1, name: 'Shed', visits: 2, metres: 111 }
+    get('/api/places/:key', { ...placeDetail, nearby: [other] })
+    const { user, router } = openApp(at)
+    await user.click(await screen.findByRole('button', { name: /^Shed/ }))
+    await waitFor(() => expect(router.state.location.pathname).toContain('51.00100'))
   })
 })
 

@@ -262,6 +262,49 @@
     "title": "Line",
     "type": "object"
    },
+   "MergeIn": {
+    "properties": {
+     "other": {
+      "title": "Other",
+      "type": "string"
+     }
+    },
+    "required": [
+     "other"
+    ],
+    "title": "MergeIn",
+    "type": "object"
+   },
+   "Merged": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "visits": {
+      "title": "Visits",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "visits"
+    ],
+    "title": "Merged",
+    "type": "object"
+   },
    "ModeTotal": {
     "properties": {
      "journeys": {
@@ -296,6 +339,51 @@
      "name"
     ],
     "title": "NameIn",
+    "type": "object"
+   },
+   "Nearby": {
+    "properties": {
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "lat": {
+      "title": "Lat",
+      "type": "number"
+     },
+     "lon": {
+      "title": "Lon",
+      "type": "number"
+     },
+     "metres": {
+      "title": "Metres",
+      "type": "integer"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "visits": {
+      "title": "Visits",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "key",
+     "lat",
+     "lon",
+     "name",
+     "visits",
+     "metres"
+    ],
+    "title": "Nearby",
     "type": "object"
    },
    "Overview": {
@@ -454,6 +542,24 @@
    },
    "PlaceDetail": {
     "properties": {
+     "merged": {
+      "items": {
+       "$ref": "#/components/schemas/Merged"
+      },
+      "title": "Merged",
+      "type": "array"
+     },
+     "moved": {
+      "title": "Moved",
+      "type": "boolean"
+     },
+     "nearby": {
+      "items": {
+       "$ref": "#/components/schemas/Nearby"
+      },
+      "title": "Nearby",
+      "type": "array"
+     },
      "place": {
       "$ref": "#/components/schemas/Place"
      },
@@ -474,6 +580,9 @@
     },
     "required": [
      "place",
+     "moved",
+     "nearby",
+     "merged",
      "years",
      "visits"
     ],
@@ -501,6 +610,47 @@
      "tiles"
     ],
     "title": "PlacesSettings",
+    "type": "object"
+   },
+   "Point": {
+    "properties": {
+     "lat": {
+      "maximum": 90.0,
+      "minimum": -90.0,
+      "title": "Lat",
+      "type": "number"
+     },
+     "lon": {
+      "maximum": 180.0,
+      "minimum": -180.0,
+      "title": "Lon",
+      "type": "number"
+     }
+    },
+    "required": [
+     "lat",
+     "lon"
+    ],
+    "title": "Point",
+    "type": "object"
+   },
+   "PositionIn": {
+    "properties": {
+     "at": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Point"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "at"
+    ],
+    "title": "PositionIn",
     "type": "object"
    },
    "Review": {
@@ -1647,6 +1797,103 @@
     "summary": "Get Place"
    }
   },
+  "/api/places/{key}/merge": {
+   "post": {
+    "operationId": "post_merge_api_places__key__merge_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MergeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlaceDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Post Merge"
+   }
+  },
+  "/api/places/{key}/merge/{merge_id}": {
+   "delete": {
+    "operationId": "delete_merge_api_places__key__merge__merge_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "merge_id",
+      "required": true,
+      "schema": {
+       "title": "Merge Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlaceDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Merge"
+   }
+  },
   "/api/places/{key}/name": {
    "put": {
     "operationId": "put_name_api_places__key__name_put",
@@ -1694,6 +1941,55 @@
      }
     },
     "summary": "Put Name"
+   }
+  },
+  "/api/places/{key}/position": {
+   "put": {
+    "operationId": "put_position_api_places__key__position_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PositionIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlaceDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Position"
    }
   },
   "/api/review": {

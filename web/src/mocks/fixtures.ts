@@ -45,6 +45,9 @@ export const place: Place = {
 
 export const placeDetail: PlaceDetail = {
   place,
+  moved: false,
+  nearby: [],
+  merged: [],
   years: [{ year: 2025, hours: 30.5 }],
   visits: [{ start: '2025-03-01T00:00:00Z', end: '2025-03-01T09:00:00Z', minutes: 540, date: '2025-03-01' }],
 }

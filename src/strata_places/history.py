@@ -3,7 +3,7 @@ write is a person's own name for a place."""
 
 import datetime as dt
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -13,9 +13,10 @@ from strata_python import geo
 from strata_python.contracts import ApiModel, Page
 
 from strata_places import suspect
-from strata_places.models import PlaceName, Verdict, journeys, points, stays, tracks
+from strata_places.models import PlaceMerge, PlaceMove, PlaceName, Verdict, journeys, points, stays, tracks
 
 PLACE_METRES = 150
+NEARBY_METRES = 1000
 VAGUE_METRES = 500
 ROUTE_TOLERANCE_M = 8
 
@@ -134,8 +135,26 @@ class YearHours(ApiModel):
     hours: float
 
 
+class Nearby(ApiModel):
+    key: str
+    lat: float
+    lon: float
+    name: str | None
+    visits: int
+    metres: int
+
+
+class Merged(ApiModel):
+    id: int
+    name: str | None
+    visits: int
+
+
 class PlaceDetail(ApiModel):
     place: Place
+    moved: bool  # whether its position is one the person gave
+    nearby: list[Nearby]  # other places within a kilometre, nearest first
+    merged: list[Merged]  # places said to be this one
     years: list[YearHours]  # newest first, over every visit
     visits: list[Visit]  # newest first, at most 500
 
@@ -180,12 +199,19 @@ class Spot:
     seconds: float
     stays: list[Any]
     name: str | None
+    moved: tuple[float, float] | None = None
+    merged: list[tuple[int, str | None, int]] = field(default_factory=list[tuple[int, str | None, int]])
+
+    @property
+    def shown(self) -> tuple[float, float]:
+        """Where to draw it. `at` still says which place it is."""
+        return self.moved or self.at
 
 
 class Places:
     """The stays grouped into places. Worked out once per rebuild of the history, as it takes a second or two."""
 
-    def __init__(self, s: Session, account: str):
+    def __init__(self, s: Session, account: str, moves: list[PlaceMove], merges: list[PlaceMerge]):
         rows = s.execute(
             select(stays).where(stays.c.account == account).order_by(stays.c.start_at)
         ).all()  # fmt: skip
@@ -200,9 +226,39 @@ class Places:
                     named[rows[i].name or rows[i].label.title()] += seconds[i]
             spot = Spot(c.at, c.weight, members, max(named, key=named.__getitem__, default=None))
             self.spots.append(spot)
-            for r in members:
+        anchors = {spot.at: spot for spot in self.spots}  # every place found, to the one it is now part of
+        found = _Grid((at, at) for at in anchors)
+
+        def at_(lat: float, lon: float) -> Spot | None:
+            near = found.within((lat, lon), PLACE_METRES)
+            return anchors[near[0][1]] if near else None
+
+        for m in merges:
+            gone, into = at_(m.from_lat, m.from_lon), at_(m.into_lat, m.into_lon)
+            if gone is None or into is None or gone is into:
+                continue
+            into.stays = sorted(into.stays + gone.stays, key=lambda r: r.start_at)
+            into.seconds += gone.seconds
+            into.merged += [(m.id, gone.name, len(gone.stays)), *gone.merged]
+            for at, spot in anchors.items():
+                if spot is gone:
+                    anchors[at] = into
+        for m in moves:
+            if spot := at_(m.lat, m.lon):
+                spot.moved = (m.to_lat, m.to_lon)
+        self.spots = sorted({id(s): s for s in anchors.values()}.values(), key=lambda s: -s.seconds)
+        for spot in self.spots:
+            for r in spot.stays:
                 self.of_stay[utc(r.start_at)] = spot
-        self.index = _Grid((spot.at, spot) for spot in self.spots)
+        moved = [(spot.moved, spot) for spot in self.spots if spot.moved]
+        self.index = _Grid([*anchors.items(), *moved])
+
+    def within(self, at: tuple[float, float], metres: float) -> list[tuple[float, Spot]]:
+        """Each place within reach once, nearest first."""
+        seen: dict[int, tuple[float, Spot]] = {}
+        for d, spot in self.index.within(at, metres):
+            seen.setdefault(id(spot), (d, spot))
+        return list(seen.values())
 
     def near(self, lat: float, lon: float, metres: float = PLACE_METRES) -> "Spot | None":
         found = self.index.within((lat, lon), metres)
@@ -245,20 +301,32 @@ class History:
     def midnight(self, day: dt.date) -> dt.datetime:
         return dt.datetime.combine(day, dt.time(), self.zone).astimezone(dt.UTC)
 
+    def _edits(self) -> tuple[list[tuple[float, ...]], list[tuple[float, ...]]]:
+        return (
+            [(m.lat, m.lon, m.to_lat, m.to_lon) for m in self._moved()],
+            [(m.id, m.from_lat, m.from_lon, m.into_lat, m.into_lon) for m in self._merged()],
+        )
+
+    def _moved(self) -> list[PlaceMove]:
+        return list(self.s.scalars(select(PlaceMove).order_by(PlaceMove.id)))
+
+    def _merged(self) -> list[PlaceMerge]:
+        return list(self.s.scalars(select(PlaceMerge).order_by(PlaceMerge.id)))
+
     def _version(self) -> tuple[Any, ...]:
         """Changes when the history is rebuilt, or the account or zone it is read in."""
         stamps = [
             tuple(self.s.execute(select(func.count(), func.max(t.c.id)).where(t.c.account == self.account)).one())
             for t in (stays, journeys)
         ]
-        return (self.account, str(self.zone), *stamps)
+        return (self.account, str(self.zone), *stamps, str(self._edits()))
 
     @property
     def places(self) -> Places:
         version = self._version()
         if self.cache.get("version") != version:
             self.cache.clear()
-            self.cache.update(version=version, places=Places(self.s, self.account))
+            self.cache.update(version=version, places=Places(self.s, self.account, self._moved(), self._merged()))
         return self.cache["places"]
 
     def _owner(self, name: PlaceName) -> Spot | None:
@@ -266,7 +334,9 @@ class History:
         return self.places.near(name.lat, name.lon)
 
     def names(self) -> dict[tuple[float, float], str]:
-        return {spot.at: n.name for n in self.s.scalars(select(PlaceName)) if (spot := self._owner(n))}
+        owned = [(spot, n) for n in self.s.scalars(select(PlaceName)) if (spot := self._owner(n))]
+        owned.sort(key=lambda o: -geo.distance_m((o[1].lat, o[1].lon), o[0].at))  # the nearest is written last
+        return {spot.at: n.name for spot, n in owned}
 
     def name_of(self, spot: Spot | None, names: dict[tuple[float, float], str]) -> str | None:
         return None if spot is None else names.get(spot.at, spot.name)
@@ -376,8 +446,9 @@ class History:
         for r in overlapping(stays):
             spot = places.of_stay.get(utc(r.start_at))
             at = spot.at if spot else (r.lat, r.lon)
+            lat, lon = spot.shown if spot else at
             stop = Stop(
-                start=utc(r.start_at), end=utc(r.end_at), minutes=minutes(r.start_at, r.end_at), lat=r.lat, lon=r.lon,
+                start=utc(r.start_at), end=utc(r.end_at), minutes=minutes(r.start_at, r.end_at), lat=lat, lon=lon,
                 place=key_of(*at), name=self.name_of(spot, names),
             )  # fmt: skip
             entries.append((stop.start, Entry(stop=stop)))
@@ -561,7 +632,7 @@ class History:
 
     def _place(self, spot: Spot, names: dict[tuple[float, float], str]) -> Place:
         return Place(
-            key=key_of(*spot.at), lat=spot.at[0], lon=spot.at[1], name=self.name_of(spot, names),
+            key=key_of(*spot.at), lat=spot.shown[0], lon=spot.shown[1], name=self.name_of(spot, names),
             visits=len(spot.stays), hours=round(spot.seconds / 3600, 1), first=self.date(spot.stays[0].start_at),
             last=self.date(spot.stays[-1].start_at),
         )  # fmt: skip
@@ -570,7 +641,7 @@ class History:
         """Places by time spent, visits or last visit; `near` keeps those within 2 km of a position, nearest first."""
         names = self.names()
         if near:
-            spots = [spot for _, spot in self.places.index.within(position(near), 2000)]
+            spots = [spot for _, spot in self.places.within(position(near), 2000)]
         else:
             spots = self.places.spots
             if sort == "visits":
@@ -598,7 +669,18 @@ class History:
         for r in spot.stays:
             hours[self.date(r.start_at).year] += (r.end_at - r.start_at).total_seconds() / 3600
         years = [YearHours(year=y, hours=round(h, 1)) for y, h in sorted(hours.items(), reverse=True)]
-        return PlaceDetail(place=self._place(spot, self.names()), years=years, visits=visits)
+        names = self.names()
+        nearby = [
+            Nearby(key=key_of(*o.at), lat=o.shown[0], lon=o.shown[1], name=self.name_of(o, names),
+                   visits=len(o.stays), metres=round(geo.distance_m(spot.shown, o.shown)))
+            for _, o in self.places.within(spot.shown, NEARBY_METRES)
+            if o is not spot
+        ]  # fmt: skip
+        return PlaceDetail(
+            place=self._place(spot, names), years=years, visits=visits, moved=spot.moved is not None,
+            nearby=sorted(nearby, key=lambda n: n.metres)[:20],
+            merged=[Merged(id=i, name=n, visits=v) for i, n, v in spot.merged],
+        )  # fmt: skip
 
     def rename(self, key: str, name: str) -> PlaceDetail:
         """Call a place something; an empty name goes back to what the history says."""
@@ -611,5 +693,37 @@ class History:
                 self.s.execute(delete(PlaceName).where(PlaceName.id == n.id))
         if name:
             self.s.add(PlaceName(lat=spot.at[0], lon=spot.at[1], name=name, updated=dt.datetime.now(dt.UTC)))
+        self.s.commit()
+        return self.place(key)
+
+    def move(self, key: str, to: tuple[float, float] | None) -> PlaceDetail:
+        """Say where a place really is; None goes back to where its recorded positions put it."""
+        spot = self._spot(key)
+        for m in self._moved():
+            if self.places.near(m.lat, m.lon) is spot:
+                self.s.delete(m)
+        if to:
+            now = dt.datetime.now(dt.UTC)
+            self.s.add(PlaceMove(lat=spot.at[0], lon=spot.at[1], to_lat=to[0], to_lon=to[1], updated=now))
+        self.s.commit()
+        return self.place(key)
+
+    def merge(self, key: str, other: str) -> PlaceDetail:
+        """Count the visits to `other` as visits to this place."""
+        into, gone = self._spot(key), self._spot(other)
+        if into is gone:
+            raise ValueError("That is already this place.")
+        now = dt.datetime.now(dt.UTC)
+        self.s.add(
+            PlaceMerge(from_lat=gone.at[0], from_lon=gone.at[1], into_lat=into.at[0], into_lon=into.at[1], updated=now)
+        )
+        self.s.commit()
+        return self.place(key_of(*into.at))
+
+    def separate(self, key: str, merge_id: int) -> PlaceDetail:
+        spot = self._spot(key)
+        if merge_id not in [i for i, _, _ in spot.merged]:
+            raise KeyError(f"no such merge: {merge_id}")
+        self.s.execute(delete(PlaceMerge).where(PlaceMerge.id == merge_id))
         self.s.commit()
         return self.place(key)
