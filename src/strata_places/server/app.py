@@ -1,5 +1,5 @@
 """The server: `places serve`. From strata-python: health, settings, system, error answers and the web app's pages.
-This app's own routes read the location history (`history`); the only write is a place's name."""
+This app's own routes read the location history (`history`); the only writes are a place's name and a verdict on a journey."""
 
 import datetime as dt
 import os
@@ -79,7 +79,7 @@ def create_app() -> FastAPI:
         return h.journeys(mode, year, sort, after, limit)
 
     @app.get("/api/journeys/{key}")
-    def get_journey(h: Reads, key: int) -> TripDetail:
+    def get_journey(h: Reads, key: str) -> TripDetail:
         return h.journey(key)
 
     @app.get("/api/review")
@@ -87,7 +87,7 @@ def create_app() -> FastAPI:
         return h.review(show)
 
     @app.put("/api/journeys/{key}/verdict")
-    def put_verdict(h: Reads, key: int, b: VerdictIn) -> TripDetail:
+    def put_verdict(h: Reads, key: str, b: VerdictIn) -> TripDetail:
         return h.judge(key, b.verdict)
 
     @app.get("/api/lines")

@@ -7,7 +7,7 @@ import { openApp, screen, waitFor } from '../utils/render'
 import { server } from '../utils/server'
 
 const get = (path: string, body: object) => server.use(http.get(`*${path}`, () => HttpResponse.json(body)))
-const gap = { ...trip, key: 1, kind: 'gap', from_name: null, to_name: null }
+const gap = { ...trip, key: '1', kind: 'gap', from_name: null, to_name: null }
 
 describe('years', () => {
   it('says when there is no history', async () => {
@@ -81,9 +81,9 @@ describe('journeys', () => {
   it('filters by way, year and order, with unnamed ends', async () => {
     get('/api/journeys', {
       items: [
-        { ...trip, key: 2, from_name: null },
-        { ...trip, key: 3, to_name: null },
-        { ...trip, key: 4, from_name: null, to_name: null, km: 300, minutes: 4000 },
+        { ...trip, key: '2', from_name: null },
+        { ...trip, key: '3', to_name: null },
+        { ...trip, key: '4', from_name: null, to_name: null, km: 300, minutes: 4000 },
       ],
       next: null,
     })
@@ -103,7 +103,7 @@ describe('journeys', () => {
       http.get('*/api/journeys', ({ request }) =>
         HttpResponse.json(
           new URL(request.url).searchParams.get('after')
-            ? { items: [{ ...trip, key: 5, mode: 'walking' }], next: null }
+            ? { items: [{ ...trip, key: '5', mode: 'walking' }], next: null }
             : { items: [trip], next: 'more' },
         ),
       ),

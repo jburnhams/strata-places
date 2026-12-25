@@ -9,7 +9,7 @@ const route: [number, number][] = [
 ]
 
 export const trip: Trip = {
-  key: 1740819600,
+  key: '1740819600-1740820800',
   kind: 'journey',
   start: '2025-03-01T09:00:00Z',
   end: '2025-03-01T09:20:00Z',
@@ -78,7 +78,7 @@ export const overview: Overview = {
 
 export const review: Review = {
   items: [{ trip: { ...trip, km: 900 }, reasons: ['Very far for cycling: 900 km'], verdict: null }],
-  total: 1,
+  total: 2,
   hidden: 0,
   kept: 0,
 }

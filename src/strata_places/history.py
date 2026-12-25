@@ -33,7 +33,7 @@ class Stop(ApiModel):
 
 
 class Trip(ApiModel):
-    key: int  # when it began, in seconds: stable over a rebuild, unlike a row id
+    key: str  # "began-ended" in seconds: stable over a rebuild, unlike a row id, and apart for two begun together
     kind: Literal["journey", "gap"]
     start: dt.datetime
     end: dt.datetime
@@ -141,7 +141,7 @@ class PlaceDetail(ApiModel):
 
 
 class Line(ApiModel):
-    key: int
+    key: str
     date: dt.date
     mode: str
     km: float
@@ -158,6 +158,10 @@ def minutes(a: dt.datetime, b: dt.datetime) -> int:
 
 def key_of(lat: float, lon: float) -> str:
     return f"{lat:.5f},{lon:.5f}"
+
+
+def key_at(start: dt.datetime, end: dt.datetime) -> str:
+    return f"{int(utc(start).timestamp())}-{int(utc(end).timestamp())}"
 
 
 def position(key: str) -> tuple[float, float]:
@@ -270,6 +274,10 @@ class History:
     def _verdicts(self) -> dict[tuple[dt.datetime, dt.datetime], Any]:
         return {(utc(v.start_at), utc(v.end_at)): v.verdict for v in self.s.scalars(select(Verdict))}
 
+    def _judged(self) -> str:
+        """Names the verdicts as they stand, for caching what leaves hidden journeys out."""
+        return str(sorted((start.timestamp(), end.timestamp(), v) for (start, end), v in self._verdicts().items()))
+
     def _shown(self) -> Any:
         """The condition that leaves hidden journeys out."""
         hidden = [times for times, verdict in self._verdicts().items() if verdict == "hidden"]
@@ -283,12 +291,14 @@ class History:
 
     def _reasons(self) -> dict[int, list[str]]:
         _ = self.places  # drops the cache after a rebuild
-        if "reasons" not in self.cache:
-            q = select(journeys).where(journeys.c.account == self.account, journeys.c.kind == "journey")
-            self.cache["reasons"] = suspect.reasons(self.s.execute(q.order_by(journeys.c.start_at)).all())
-        return self.cache["reasons"]
+        held = f"reasons {self._judged()}"
+        if held not in self.cache:
+            q = select(journeys).where(self._shown(), journeys.c.kind == "journey")
+            self.cache[held] = suspect.reasons(self.s.execute(q.order_by(journeys.c.start_at)).all())
+        return self.cache[held]
 
     def review(self, show: Literal["flagged", "hidden", "kept"], limit: int = 100) -> Review:
+        limit = limit if show == "flagged" else 100_000  # every judgement can be taken back
         """Journeys to look at: those that look wrong and nobody has judged, or those judged."""
         reasons, verdicts = self._reasons(), self._verdicts()
         q = select(journeys).where(journeys.c.account == self.account, journeys.c.kind == "journey")
@@ -308,8 +318,10 @@ class History:
         ]  # fmt: skip
         return Review(items=items, total=len(groups["flagged"]), hidden=len(groups["hidden"]), kept=len(groups["kept"]))
 
-    def judge(self, key: int, verdict: Literal["hidden", "kept"] | None) -> TripDetail:
+    def judge(self, key: str, verdict: Literal["hidden", "kept"] | None) -> TripDetail:
         row = self._row(key)
+        if row.kind != "journey":
+            raise ValueError("Only a journey can be hidden or kept.")
         start, end = utc(row.start_at), utc(row.end_at)
         for v in self.s.scalars(select(Verdict).where(Verdict.start_at == start)).all():
             if utc(v.end_at) == end:
@@ -317,15 +329,13 @@ class History:
         if verdict:
             self.s.add(Verdict(start_at=start, end_at=end, verdict=verdict, updated=dt.datetime.now(dt.UTC)))
         self.s.commit()
-        for held in [k for k in self.cache if k == "overview" or k.startswith("lines ")]:
-            del self.cache[held]  # totals and maps leave hidden journeys out
         return self.journey(key)
 
     def _trip(self, r: Any, names: dict[tuple[float, float], str]) -> Trip:
         places = self.places
         start, end = utc(r.start_at), utc(r.end_at)
         return Trip(
-            key=int(start.timestamp()), kind=r.kind, start=start, end=end, minutes=minutes(start, end),
+            key=key_at(start, end), kind=r.kind, start=start, end=end, minutes=minutes(start, end),
             km=round(r.distance_m / 1000, 2), mode=r.mode, mode_from=r.mode_from, sources=list(r.sources or []),
             from_name=self.name_of(places.near(r.start_lat, r.start_lon, PLACE_METRES * 2), names),
             to_name=self.name_of(places.near(r.end_lat, r.end_lon, PLACE_METRES * 2), names),
@@ -392,7 +402,7 @@ class History:
         """The nearest day before or after that has anything, including something lasting over several days."""
         found: list[dt.datetime] = []
         for t in (journeys, stays):
-            mine = t.c.account == self.account
+            mine = self._shown() if t is journeys else t.c.account == self.account
             if before:
                 q = select(func.max(t.c.end_at)).where(mine, t.c.start_at < edge)
             elif self.s.execute(select(t.c.id).where(mine, t.c.start_at < edge, t.c.end_at > edge).limit(1)).first():
@@ -422,7 +432,8 @@ class History:
 
     def overview(self) -> Overview:
         places = len(self.places.spots)  # first: it drops the cache after a rebuild
-        if found := self.cache.get("overview"):
+        held = f"overview {self._judged()}"
+        if found := self.cache.get(held):
             return found
         years: dict[int, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
         days: dict[int, set[dt.date]] = defaultdict(set)
@@ -446,7 +457,7 @@ class History:
             first=min(every, default=None), last=max(every, default=None), journeys=sum(y.journeys for y in totals),
             km=round(sum(y.km for y in totals), 1), places=places, years=totals,
         )  # fmt: skip
-        self.cache["overview"] = result
+        self.cache[held] = result
         return result
 
     def modes(self) -> list[str]:
@@ -479,20 +490,22 @@ class History:
             cursor = f"{value}~{tail.id}"
         return Page[Trip](items=[self._trip(r, names) for r in rows], next=cursor)
 
-    def _row(self, key: int) -> Any:
-        start = dt.datetime.fromtimestamp(key, dt.UTC)
-        row = self.s.execute(
-            select(journeys).where(
-                journeys.c.account == self.account,
-                journeys.c.start_at >= start,
-                journeys.c.start_at < start + dt.timedelta(seconds=1),
-            )
-        ).first()
-        if row is None:
-            raise KeyError("no such journey")
-        return row
+    def _row(self, key: str) -> Any:
+        try:
+            start = dt.datetime.fromtimestamp(int(key.partition("-")[0]), dt.UTC)
+        except (ValueError, OverflowError, OSError) as e:
+            raise KeyError(f"no such journey: {key}") from e
+        q = select(journeys).where(
+            journeys.c.account == self.account,
+            journeys.c.start_at >= start,
+            journeys.c.start_at < start + dt.timedelta(seconds=1),
+        )
+        for row in self.s.execute(q):
+            if key_at(row.start_at, row.end_at) == key:
+                return row
+        raise KeyError(f"no such journey: {key}")
 
-    def journey(self, key: int) -> TripDetail:
+    def journey(self, key: str) -> TripDetail:
         row = self._row(key)
         trip = self._trip(row, self.names())
         fixes = self._route(row) if trip.kind == "journey" else []
@@ -522,7 +535,7 @@ class History:
     def lines(self, year: int, mode: str | None, limit: int = 800) -> list[Line]:
         """A year's longest routes, thinned hard, to draw together."""
         _ = self.places  # drops the cache after a rebuild
-        wanted = f"lines {year} {mode} {limit}"
+        wanted = f"lines {year} {mode} {limit} {self._judged()}"
         if wanted in self.cache:
             return self.cache[wanted]
         where = [
@@ -540,7 +553,7 @@ class History:
             route = geo.simplify([(f.lat, f.lon) for f in fixes], 40)
             if len(route) > 1:
                 lines.append(
-                    Line(key=int(utc(r.start_at).timestamp()), date=self.date(r.start_at), mode=r.mode,
+                    Line(key=key_at(r.start_at, r.end_at), date=self.date(r.start_at), mode=r.mode,
                          km=round(r.distance_m / 1000, 2), route=route)
                 )  # fmt: skip
         self.cache[wanted] = lines

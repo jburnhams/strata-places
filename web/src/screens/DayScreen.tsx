@@ -48,7 +48,7 @@ function DayView({ day }: { day: Day }) {
         e.trip && e.route.length > 1
           ? [
               {
-                id: String(e.trip.key),
+                id: e.trip.key,
                 label: e.trip.kind === 'gap' ? 'Not recorded' : `${title(e.trip.mode)}, ${km(e.trip.km)}`,
                 points: e.route,
                 colour: e.trip.kind === 'gap' ? 'var(--muted-foreground)' : modeColour(e.trip.mode),

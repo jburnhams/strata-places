@@ -8,21 +8,29 @@ type Show = 'flagged' | 'hidden' | 'kept'
 
 function List({ review }: { review: Review }) {
   const { zone } = useConfig()
+  const all = review.total > review.items.length && review.items.some(i => i.verdict === null)
   return (
-    <ol aria-label="Journeys to review" className="divide-y divide-border">
-      {review.items.map(({ trip, reasons, verdict }) => (
-        <li key={`${trip.key}-${trip.end}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
-          <div className="grid gap-0.5 type-body-sm">
-            <span>
-              <TextLink to={`/journeys/${trip.key}`}>{title(trip.mode)}</TextLink>, {shortDate(trip.start, zone)}, {km(trip.km)} in{' '}
-              {duration(trip.minutes)}
-            </span>
-            <span className="type-caption text-muted-foreground">{reasons.join('. ') || 'Hidden by you'}</span>
-          </div>
-          <VerdictButtons journey={trip.key} verdict={verdict} flagged={reasons.length > 0} />
-        </li>
-      ))}
-    </ol>
+    <>
+      {all && (
+        <p className="type-caption text-muted-foreground">
+          The longest {review.items.length} of {format.integer(review.total)}.
+        </p>
+      )}
+      <ol aria-label="Journeys to review" className="divide-y divide-border">
+        {review.items.map(({ trip, reasons, verdict }) => (
+          <li key={trip.key} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="grid gap-0.5 type-body-sm">
+              <span>
+                <TextLink to={`/journeys/${trip.key}`}>{title(trip.mode)}</TextLink>, {shortDate(trip.start, zone)}, {km(trip.km)} in{' '}
+                {duration(trip.minutes)}
+              </span>
+              <span className="type-caption text-muted-foreground">{reasons.join('. ') || 'Hidden by you'}</span>
+            </div>
+            <VerdictButtons journey={trip.key} verdict={verdict} flagged={reasons.length > 0} />
+          </li>
+        ))}
+      </ol>
+    </>
   )
 }
 

@@ -345,7 +345,7 @@ export interface components {
              */
             date: string;
             /** Key */
-            key: number;
+            key: string;
             /** Km */
             km: number;
             /** Mode */
@@ -529,7 +529,7 @@ export interface components {
             /** From Name */
             from_name: string | null;
             /** Key */
-            key: number;
+            key: string;
             /**
              * Kind
              * @enum {string}
@@ -570,7 +570,7 @@ export interface components {
             /** Heights */
             heights: (number | null)[];
             /** Key */
-            key: number;
+            key: string;
             /**
              * Kind
              * @enum {string}
@@ -816,7 +816,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                key: number;
+                key: string;
             };
             cookie?: never;
         };
@@ -847,7 +847,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                key: number;
+                key: string;
             };
             cookie?: never;
         };

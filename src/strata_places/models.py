@@ -1,4 +1,4 @@
-"""The app's one table of its own, and read-only descriptions of the tables it browses.
+"""The app's own tables, and read-only descriptions of the tables it browses.
 
 `place_names` is what a person called a place. Places are worked out afresh from the stays, so a name is kept by
 position, not by an id.

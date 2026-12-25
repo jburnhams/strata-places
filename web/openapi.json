@@ -224,7 +224,7 @@
      },
      "key": {
       "title": "Key",
-      "type": "integer"
+      "type": "string"
      },
      "km": {
       "title": "Km",
@@ -749,7 +749,7 @@
      },
      "key": {
       "title": "Key",
-      "type": "integer"
+      "type": "string"
      },
      "kind": {
       "enum": [
@@ -854,7 +854,7 @@
      },
      "key": {
       "title": "Key",
-      "type": "integer"
+      "type": "string"
      },
      "kind": {
       "enum": [
@@ -1366,7 +1366,7 @@
       "required": true,
       "schema": {
        "title": "Key",
-       "type": "integer"
+       "type": "string"
       }
      }
     ],
@@ -1405,7 +1405,7 @@
       "required": true,
       "schema": {
        "title": "Key",
-       "type": "integer"
+       "type": "string"
       }
      }
     ],
