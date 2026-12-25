@@ -99,7 +99,11 @@ function Where({ detail }: { detail: PlaceDetail }) {
         picking={picking}
         onPick={at => setChosen([at[0], at[1]])}
         onPickCancel={done}
-        pickBanner="Click where the place really is; Escape cancels"
+        pickBanner={
+          <span className="rounded-md border border-border bg-background px-3 py-1 type-body-sm shadow">
+            Click where the place really is; Escape cancels
+          </span>
+        }
         onMarkerSelect={id => void (picking || id === key || go(`/places/${id}`))}
       />
       <div className="flex flex-wrap items-center gap-2">
