@@ -39,6 +39,32 @@ class Verdict(Base):
     updated: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
 
 
+class PlaceMove(Base):
+    """Where a place really is, when the positions recorded there put it wrong. `lat`, `lon` say which place."""
+
+    __tablename__ = "place_moves"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, init=False)
+    lat: Mapped[float] = mapped_column(Float)
+    lon: Mapped[float] = mapped_column(Float)
+    to_lat: Mapped[float] = mapped_column(Float)
+    to_lon: Mapped[float] = mapped_column(Float)
+    updated: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PlaceMerge(Base):
+    """One place said to be another: the visits to the first are shown as visits to the second."""
+
+    __tablename__ = "place_merges"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, init=False)
+    from_lat: Mapped[float] = mapped_column(Float)
+    from_lon: Mapped[float] = mapped_column(Float)
+    into_lat: Mapped[float] = mapped_column(Float)
+    into_lon: Mapped[float] = mapped_column(Float)
+    updated: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+
+
 SOURCE_SCHEMA = "location"
 source = MetaData(schema=SOURCE_SCHEMA)
 

@@ -190,6 +190,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/places/{key}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Merge */
+        post: operations["post_merge_api_places__key__merge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/places/{key}/merge/{merge_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Merge */
+        delete: operations["delete_merge_api_places__key__merge__merge_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/places/{key}/name": {
         parameters: {
             query?: never;
@@ -200,6 +234,23 @@ export interface paths {
         get?: never;
         /** Put Name */
         put: operations["put_name_api_places__key__name_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/places/{key}/position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Position */
+        put: operations["put_position_api_places__key__position_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -356,6 +407,20 @@ export interface components {
                 number
             ][];
         };
+        /** MergeIn */
+        MergeIn: {
+            /** Other */
+            other: string;
+        };
+        /** Merged */
+        Merged: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string | null;
+            /** Visits */
+            visits: number;
+        };
         /** ModeTotal */
         ModeTotal: {
             /** Journeys */
@@ -369,6 +434,21 @@ export interface components {
         NameIn: {
             /** Name */
             name: string;
+        };
+        /** Nearby */
+        Nearby: {
+            /** Key */
+            key: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Metres */
+            metres: number;
+            /** Name */
+            name: string | null;
+            /** Visits */
+            visits: number;
         };
         /** Overview */
         Overview: {
@@ -421,6 +501,12 @@ export interface components {
         };
         /** PlaceDetail */
         PlaceDetail: {
+            /** Merged */
+            merged: components["schemas"]["Merged"][];
+            /** Moved */
+            moved: boolean;
+            /** Nearby */
+            nearby: components["schemas"]["Nearby"][];
             place: components["schemas"]["Place"];
             /** Visits */
             visits: components["schemas"]["Visit"][];
@@ -435,6 +521,17 @@ export interface components {
             tiles: string;
             /** Timezone */
             timezone: string;
+        };
+        /** Point */
+        Point: {
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+        };
+        /** PositionIn */
+        PositionIn: {
+            at: components["schemas"]["Point"] | null;
         };
         /** Review */
         Review: {
@@ -994,6 +1091,73 @@ export interface operations {
             };
         };
     };
+    post_merge_api_places__key__merge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_merge_api_places__key__merge__merge_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                merge_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     put_name_api_places__key__name_put: {
         parameters: {
             query?: never;
@@ -1006,6 +1170,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NameIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_position_api_places__key__position_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PositionIn"];
             };
         };
         responses: {

@@ -27,6 +27,9 @@ export const handlers = [
   http.put(at('/api/journeys/:key/verdict'), () => HttpResponse.json({ ...detail, verdict: 'hidden' })),
   http.get(at('/api/places'), () => HttpResponse.json([{ ...place, name: mock.name }])),
   http.get(at('/api/places/:key'), () => HttpResponse.json(named())),
+  http.put(at('/api/places/:key/position'), () => HttpResponse.json(named())),
+  http.post(at('/api/places/:key/merge'), () => HttpResponse.json(named())),
+  http.delete(at('/api/places/:key/merge/:id'), () => HttpResponse.json(named())),
   http.put(at('/api/places/:key/name'), async ({ request }) => {
     mock.name = ((await request.json()) as { name: string }).name || null
     return HttpResponse.json(named())
