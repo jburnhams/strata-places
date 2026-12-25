@@ -503,6 +503,37 @@
     "title": "PlacesSettings",
     "type": "object"
    },
+   "Review": {
+    "properties": {
+     "hidden": {
+      "title": "Hidden",
+      "type": "integer"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/Suspect"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "kept": {
+      "title": "Kept",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "hidden",
+     "kept"
+    ],
+    "title": "Review",
+    "type": "object"
+   },
    "ServiceStatus": {
     "description": "Another strata service this app calls, as its health endpoint answered just now.",
     "properties": {
@@ -601,6 +632,42 @@
      "name"
     ],
     "title": "Stop",
+    "type": "object"
+   },
+   "Suspect": {
+    "properties": {
+     "reasons": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+     },
+     "trip": {
+      "$ref": "#/components/schemas/Trip"
+     },
+     "verdict": {
+      "anyOf": [
+       {
+        "enum": [
+         "hidden",
+         "kept"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verdict"
+     }
+    },
+    "required": [
+     "trip",
+     "reasons",
+     "verdict"
+    ],
+    "title": "Suspect",
     "type": "object"
    },
    "SystemInfo": {
@@ -813,6 +880,13 @@
       "title": "Mode From",
       "type": "string"
      },
+     "reasons": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+     },
      "route": {
       "items": {
        "maxItems": 2,
@@ -859,6 +933,21 @@
        }
       ],
       "title": "To Name"
+     },
+     "verdict": {
+      "anyOf": [
+       {
+        "enum": [
+         "hidden",
+         "kept"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verdict"
      }
     },
     "required": [
@@ -873,6 +962,8 @@
      "sources",
      "from_name",
      "to_name",
+     "reasons",
+     "verdict",
      "route",
      "speeds",
      "heights",
@@ -919,6 +1010,30 @@
      "type"
     ],
     "title": "ValidationError",
+    "type": "object"
+   },
+   "VerdictIn": {
+    "properties": {
+     "verdict": {
+      "anyOf": [
+       {
+        "enum": [
+         "hidden",
+         "kept"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verdict"
+     }
+    },
+    "required": [
+     "verdict"
+    ],
+    "title": "VerdictIn",
     "type": "object"
    },
    "Visit": {
@@ -1280,6 +1395,55 @@
     "summary": "Get Journey"
    }
   },
+  "/api/journeys/{key}/verdict": {
+   "put": {
+    "operationId": "put_verdict_api_journeys__key__verdict_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VerdictIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TripDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Verdict"
+   }
+  },
   "/api/lines": {
    "get": {
     "operationId": "get_lines_api_lines_get",
@@ -1530,6 +1694,51 @@
      }
     },
     "summary": "Put Name"
+   }
+  },
+  "/api/review": {
+   "get": {
+    "operationId": "get_review_api_review_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "show",
+      "required": false,
+      "schema": {
+       "default": "flagged",
+       "enum": [
+        "flagged",
+        "hidden",
+        "kept"
+       ],
+       "title": "Show",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Review"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Review"
    }
   },
   "/api/settings": {

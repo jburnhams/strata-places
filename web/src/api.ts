@@ -13,6 +13,9 @@ export type Place = Schema<'Place'>
 export type PlaceDetail = Schema<'PlaceDetail'>
 export type Overview = Schema<'Overview'>
 export type Line = Schema<'Line'>
+export type Suspect = Schema<'Suspect'>
+export type Review = Schema<'Review'>
+export type Verdict = 'hidden' | 'kept' | null
 
 export const api = createTypedApi<paths>()
 

@@ -153,3 +153,42 @@ describe('places', () => {
     expect(screen.getByText('The newest 100 of 300 visits.')).toBeInTheDocument()
   })
 })
+
+describe('review', () => {
+  it('lists what looks wrong and hides one', async () => {
+    let said: unknown
+    server.use(
+      http.put('*/api/journeys/:key/verdict', async ({ request }) => {
+        said = await request.json()
+        return HttpResponse.json(detail)
+      }),
+    )
+    const { user } = openApp('/review')
+    expect(await screen.findByText('Very far for cycling: 900 km')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Hide' }))
+    await waitFor(() => expect(said).toEqual({ verdict: 'hidden' }))
+  })
+
+  it('shows what was judged, and takes it back', async () => {
+    get('/api/review', { items: [{ trip, reasons: [], verdict: 'hidden' }], total: 0, hidden: 1, kept: 0 })
+    openApp('/review?show=hidden')
+    expect(await screen.findByRole('button', { name: 'Show again' })).toBeInTheDocument()
+    expect(screen.getByText('Hidden by you')).toBeInTheDocument()
+  })
+
+  it('says when there is nothing', async () => {
+    get('/api/review', { items: [], total: 0, hidden: 0, kept: 0 })
+    openApp('/review')
+    expect(await screen.findByText('Nothing here')).toBeInTheDocument()
+  })
+
+  it.each([
+    [{ ...detail, verdict: 'hidden', reasons: [] }, 'Show again'],
+    [{ ...detail, verdict: null, reasons: ['Too fast'] }, 'It is right'],
+    [{ ...detail, verdict: 'kept', reasons: ['Too fast'] }, 'Flag again'],
+  ])('says so on the journey itself', async (body, button) => {
+    get('/api/journeys/:key', body)
+    openApp('/journeys/1')
+    expect(await screen.findByRole('button', { name: button })).toBeInTheDocument()
+  })
+})

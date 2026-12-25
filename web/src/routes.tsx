@@ -8,6 +8,7 @@ import { Layout } from './screens/Layout'
 import { NotFoundScreen } from './screens/NotFoundScreen'
 import { PlaceScreen } from './screens/PlaceScreen'
 import { PlacesScreen } from './screens/PlacesScreen'
+import { ReviewScreen } from './screens/ReviewScreen'
 import { YearsScreen } from './screens/YearsScreen'
 
 export const routes: RouteObject[] = [
@@ -20,6 +21,7 @@ export const routes: RouteObject[] = [
       { path: 'journeys/:key', element: <JourneyScreen /> },
       { path: 'places', element: <PlacesScreen /> },
       { path: 'places/:key', element: <PlaceScreen /> },
+      { path: 'review', element: <ReviewScreen /> },
       { path: '*', element: <NotFoundScreen /> },
     ],
   },

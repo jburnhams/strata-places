@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from strata_python import geo
 from strata_python.contracts import ApiModel, Page
 
-from strata_places.models import PlaceName, journeys, points, stays, tracks
+from strata_places import suspect
+from strata_places.models import PlaceName, Verdict, journeys, points, stays, tracks
 
 PLACE_METRES = 150
 VAGUE_METRES = 500
@@ -46,10 +47,25 @@ class Trip(ApiModel):
 
 
 class TripDetail(Trip):
+    reasons: list[str]  # why it looks wrong, if it does
+    verdict: Literal["hidden", "kept"] | None
     route: Route
     speeds: list[float]  # km/h, one per route point
     heights: list[float | None]
     date: dt.date
+
+
+class Suspect(ApiModel):
+    trip: Trip
+    reasons: list[str]
+    verdict: Literal["hidden", "kept"] | None
+
+
+class Review(ApiModel):
+    items: list[Suspect]  # longest first
+    total: int
+    hidden: int
+    kept: int
 
 
 class Entry(ApiModel):
@@ -251,6 +267,60 @@ class History:
     def name_of(self, spot: Spot | None, names: dict[tuple[float, float], str]) -> str | None:
         return None if spot is None else names.get(spot.at, spot.name)
 
+    def _verdicts(self) -> dict[tuple[dt.datetime, dt.datetime], Any]:
+        return {(utc(v.start_at), utc(v.end_at)): v.verdict for v in self.s.scalars(select(Verdict))}
+
+    def _shown(self) -> Any:
+        """The condition that leaves hidden journeys out."""
+        hidden = [times for times, verdict in self._verdicts().items() if verdict == "hidden"]
+        if not hidden:
+            return journeys.c.account == self.account
+        q = select(journeys.c.id, journeys.c.start_at, journeys.c.end_at).where(
+            journeys.c.account == self.account, journeys.c.start_at.in_([start for start, _ in hidden])
+        )
+        ids = [r.id for r in self.s.execute(q) if (utc(r.start_at), utc(r.end_at)) in hidden]
+        return (journeys.c.account == self.account) & journeys.c.id.notin_(ids)
+
+    def _reasons(self) -> dict[int, list[str]]:
+        _ = self.places  # drops the cache after a rebuild
+        if "reasons" not in self.cache:
+            q = select(journeys).where(journeys.c.account == self.account, journeys.c.kind == "journey")
+            self.cache["reasons"] = suspect.reasons(self.s.execute(q.order_by(journeys.c.start_at)).all())
+        return self.cache["reasons"]
+
+    def review(self, show: Literal["flagged", "hidden", "kept"], limit: int = 100) -> Review:
+        """Journeys to look at: those that look wrong and nobody has judged, or those judged."""
+        reasons, verdicts = self._reasons(), self._verdicts()
+        q = select(journeys).where(journeys.c.account == self.account, journeys.c.kind == "journey")
+        times = [start for start, _ in verdicts]
+        rows = self.s.execute(q.where(journeys.c.id.in_(list(reasons)) | journeys.c.start_at.in_(times))).all()
+        groups: dict[str, list[Any]] = {"flagged": [], "hidden": [], "kept": []}
+        for r in rows:
+            verdict = verdicts.get((utc(r.start_at), utc(r.end_at)))
+            if verdict or r.id in reasons:
+                groups[verdict or "flagged"].append(r)
+        chosen = sorted(groups[show], key=lambda r: -r.distance_m)[:limit]
+        names = self.names()
+        items = [
+            Suspect(trip=self._trip(r, names), reasons=reasons.get(r.id, []),
+                    verdict=None if show == "flagged" else show)
+            for r in chosen
+        ]  # fmt: skip
+        return Review(items=items, total=len(groups["flagged"]), hidden=len(groups["hidden"]), kept=len(groups["kept"]))
+
+    def judge(self, key: int, verdict: Literal["hidden", "kept"] | None) -> TripDetail:
+        row = self._row(key)
+        start, end = utc(row.start_at), utc(row.end_at)
+        for v in self.s.scalars(select(Verdict).where(Verdict.start_at == start)).all():
+            if utc(v.end_at) == end:
+                self.s.delete(v)
+        if verdict:
+            self.s.add(Verdict(start_at=start, end_at=end, verdict=verdict, updated=dt.datetime.now(dt.UTC)))
+        self.s.commit()
+        for held in [k for k in self.cache if k == "overview" or k.startswith("lines ")]:
+            del self.cache[held]  # totals and maps leave hidden journeys out
+        return self.journey(key)
+
     def _trip(self, r: Any, names: dict[tuple[float, float], str]) -> Trip:
         places = self.places
         start, end = utc(r.start_at), utc(r.end_at)
@@ -286,8 +356,9 @@ class History:
         start, end = self.midnight(day), self.midnight(day + dt.timedelta(days=1))
         names, places = self.names(), self.places
 
-        def overlapping(table: Any) -> list[Any]:
-            q = select(table).where(table.c.account == self.account, table.c.start_at < end, table.c.end_at > start)
+        def overlapping(table: Any, *more: Any) -> list[Any]:
+            mine = table.c.account == self.account
+            q = select(table).where(mine, table.c.start_at < end, table.c.end_at > start, *more)
             return list(self.s.execute(q.order_by(table.c.start_at)).all())
 
         entries: list[tuple[dt.datetime, Entry]] = []
@@ -300,7 +371,8 @@ class History:
                 place=key_of(*at), name=self.name_of(spot, names),
             )  # fmt: skip
             entries.append((stop.start, Entry(stop=stop)))
-        for r in overlapping(journeys):
+        shown = self._shown()
+        for r in overlapping(journeys, shown):
             trip = self._trip(r, names)
             route: Route = []
             if trip.kind == "journey":
@@ -337,7 +409,7 @@ class History:
 
     def _moves(self, *where: Any) -> list[Any]:
         q = select(journeys.c.start_at, journeys.c.distance_m, journeys.c.mode).where(
-            journeys.c.account == self.account, journeys.c.kind == "journey", *where
+            self._shown(), journeys.c.kind == "journey", *where
         )
         return list(self.s.execute(q).all())
 
@@ -378,13 +450,13 @@ class History:
         return result
 
     def modes(self) -> list[str]:
-        q = select(journeys.c.mode).where(journeys.c.account == self.account, journeys.c.kind == "journey")
+        q = select(journeys.c.mode).where(self._shown(), journeys.c.kind == "journey")
         return sorted(self.s.execute(q.distinct()).scalars())
 
     def journeys(self, mode: str | None, year: int | None, sort: str, after: str | None, limit: int) -> Page[Trip]:
         """One page, newest or longest first; the cursor is the last row's sort value and id."""
         column = journeys.c.distance_m if sort == "longest" else journeys.c.start_at
-        q = select(journeys).where(journeys.c.account == self.account, journeys.c.kind == "journey")
+        q = select(journeys).where(self._shown(), journeys.c.kind == "journey")
         if mode:
             q = q.where(journeys.c.mode == mode)
         if year:
@@ -407,7 +479,7 @@ class History:
             cursor = f"{value}~{tail.id}"
         return Page[Trip](items=[self._trip(r, names) for r in rows], next=cursor)
 
-    def journey(self, key: int) -> TripDetail:
+    def _row(self, key: int) -> Any:
         start = dt.datetime.fromtimestamp(key, dt.UTC)
         row = self.s.execute(
             select(journeys).where(
@@ -418,6 +490,10 @@ class History:
         ).first()
         if row is None:
             raise KeyError("no such journey")
+        return row
+
+    def journey(self, key: int) -> TripDetail:
+        row = self._row(key)
         trip = self._trip(row, self.names())
         fixes = self._route(row) if trip.kind == "journey" else []
         full = [(f.lat, f.lon) for f in fixes]
@@ -438,7 +514,10 @@ class History:
             speeds.append(round(speed, 1))
             heights.append(f.ele)
             previous = f
-        return TripDetail(**trip.model_dump(), route=route, speeds=speeds, heights=heights, date=self.date(trip.start))
+        return TripDetail(
+            **trip.model_dump(), route=route, speeds=speeds, heights=heights, date=self.date(trip.start),
+            reasons=self._reasons().get(row.id, []), verdict=self._verdicts().get((trip.start, trip.end)),
+        )  # fmt: skip
 
     def lines(self, year: int, mode: str | None, limit: int = 800) -> list[Line]:
         """A year's longest routes, thinned hard, to draw together."""
@@ -447,7 +526,7 @@ class History:
         if wanted in self.cache:
             return self.cache[wanted]
         where = [
-            journeys.c.account == self.account,
+            self._shown(),
             journeys.c.kind == "journey",
             journeys.c.start_at >= self.midnight(dt.date(year, 1, 1)),
             journeys.c.start_at < self.midnight(dt.date(year + 1, 1, 1)),

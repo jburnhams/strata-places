@@ -1,7 +1,7 @@
 // The mock server: MSW handlers for every endpoint the app calls. One set serves the jsdom tests, Storybook and
 // the visual suite.
 import { HttpResponse, http } from 'msw'
-import { day, detail, lines, overview, place, placeDetail, trip } from './fixtures'
+import { day, detail, lines, overview, place, placeDetail, review, trip } from './fixtures'
 
 export const mock = { name: place.name as string | null }
 
@@ -23,6 +23,8 @@ export const handlers = [
   http.get(at('/api/days/:date'), ({ params }) => HttpResponse.json({ ...day, date: params.date })),
   http.get(at('/api/journeys'), () => HttpResponse.json({ items: [trip], next: null })),
   http.get(at('/api/journeys/:key'), () => HttpResponse.json(detail)),
+  http.get(at('/api/review'), () => HttpResponse.json(review)),
+  http.put(at('/api/journeys/:key/verdict'), () => HttpResponse.json({ ...detail, verdict: 'hidden' })),
   http.get(at('/api/places'), () => HttpResponse.json([{ ...place, name: mock.name }])),
   http.get(at('/api/places/:key'), () => HttpResponse.json(named())),
   http.put(at('/api/places/:key/name'), async ({ request }) => {

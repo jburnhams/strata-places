@@ -137,3 +137,28 @@ def test_an_activity_is_drawn_from_its_own_recording(client: TestClient, seeded:
             c.execute(insert(points).values(account="me", at=T0 + dt.timedelta(minutes=60 + n, seconds=30),
                       lat=57.0, lon=-4.0, used=True, source="watch", ext_id="other"))  # fmt: skip
     assert client.get(f"/api/journeys/{key}").json()["route"] == before
+
+
+def test_wrong_journeys_are_flagged_and_can_be_hidden(client: TestClient, seeded: Engine):
+    with history_of(seeded).begin() as c:  # a swim of 900 km while cycling somewhere else
+        c.execute(insert(journeys).values(account="me", kind="journey", start_at=T0 + dt.timedelta(minutes=65),
+                  end_at=T0 + dt.timedelta(minutes=75), start_lat=57.0, start_lon=-4.0, end_lat=57.0, end_lon=-4.0,
+                  distance_m=900_000.0, fixes=2, mode="swimming", mode_from="activity", sources=["x"]))  # fmt: skip
+    review = client.get("/api/review").json()
+    assert (review["total"], [i["trip"]["mode"] for i in review["items"]]) == (2, ["swimming", "cycling"])
+    swim, ride = (i["trip"]["key"] for i in review["items"])
+    assert len(review["items"][0]["reasons"]) == 3  # too fast, very far, and at the same time as the ride
+    before = client.get("/api/overview").json()["km"]
+    hidden = client.put(f"/api/journeys/{swim}/verdict", json={"verdict": "hidden"}).json()
+    assert hidden["verdict"] == "hidden"
+    assert client.get("/api/overview").json()["km"] == pytest.approx(before - 900, abs=0.2)
+    assert [t["mode"] for t in client.get("/api/journeys").json()["items"]] == ["running", "cycling"]
+    assert "swimming" not in client.get("/api/config").json()["modes"]
+    assert len(client.get("/api/days/2025-03-01").json()["entries"]) == 5
+    client.put(f"/api/journeys/{ride}/verdict", json={"verdict": "kept"})
+    counts = client.get("/api/review?show=kept").json()
+    assert (counts["total"], counts["hidden"], counts["kept"]) == (0, 1, 1)
+    assert client.get("/api/review?show=hidden").json()["items"][0]["trip"]["key"] == swim
+    client.put(f"/api/journeys/{swim}/verdict", json={"verdict": None})
+    assert client.get("/api/overview").json()["km"] == pytest.approx(before, abs=0.2)
+    assert client.put("/api/journeys/5/verdict", json={"verdict": "hidden"}).status_code == 404

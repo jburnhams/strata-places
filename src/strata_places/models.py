@@ -26,6 +26,19 @@ class PlaceName(Base):
     updated: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
 
 
+class Verdict(Base):
+    """What a person said of a journey: hidden (left out of everything) or kept (no longer pointed out). Held by its
+    times, as a rebuild of the history gives it a new id."""
+
+    __tablename__ = "verdicts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, init=False)
+    start_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    end_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    verdict: Mapped[str] = mapped_column(String(8))
+    updated: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+
+
 SOURCE_SCHEMA = "location"
 source = MetaData(schema=SOURCE_SCHEMA)
 

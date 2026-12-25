@@ -2,6 +2,8 @@
 
 ## 2026-12-25
 
+**Review:** journeys that cannot be right (too fast, too far, or two places at once) are flagged, and can be hidden or kept. Hidden ones leave totals, maps and lists. Asked: flag them and have a screen to hide them.
+
 **An activity is drawn from its own recording.** Two recordings at once, far apart, made routes jump between them.
 
 ## 2026-12-24
