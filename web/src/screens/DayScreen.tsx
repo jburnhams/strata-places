@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ButtonLink, DataView, EmptyState, Input, PageHeader, Skeleton, TextLink, useLoad, useSearchParam } from 'strata-react'
 import { RouteMap } from 'strata-react/map'
-import { api, clock, dayName, duration, km, modeColour, title, type Day, type Entry } from '../api'
+import { api, clock, dayName, duration, km, modeColour, title, today, type Day, type Entry } from '../api'
 import { useConfig } from '../useConfig'
 
 function Line({ entry, zone }: { entry: Entry; zone: string }) {
@@ -73,6 +73,7 @@ function DayView({ day }: { day: Day }) {
         label={`Map of ${dayName(day.date)}`}
         routes={routes}
         markers={markers}
+        markerKey={false}
         view={view}
         tiles={tiles}
         selectedId={selected}
@@ -88,8 +89,8 @@ function DayView({ day }: { day: Day }) {
 }
 
 export function DayScreen() {
-  const today = new Date().toISOString().slice(0, 10)
-  const [date, setDate] = useSearchParam('d', { default: today })
+  const { zone } = useConfig()
+  const [date, setDate] = useSearchParam('d', { default: today(zone) })
   const day = useLoad({
     queryKey: ['day', date],
     queryFn: ({ signal }) => api.get('/api/days/{date}', { path: { date }, signal }),

@@ -142,12 +142,14 @@ describe('places', () => {
   it('opens a place from the map and counts hours by year', async () => {
     const visit = placeDetail.visits[0]
     get('/api/places/:key', {
-      place,
+      place: { ...place, visits: 300 },
+      years: [{ year: 2025, hours: 18 }],
       visits: [visit, { ...visit, start: '2025-02-01T00:00:00Z' }, { ...visit, start: '2024-01-01T00:00:00Z', date: '2024-01-01' }],
     })
     const { user, router } = openApp('/places')
     await user.click(await screen.findByRole('button', { name: /Home/ }))
     await waitFor(() => expect(router.state.location.pathname).toContain('/places/'))
     expect(await screen.findByRole('list', { name: 'Visits, newest first' })).toBeInTheDocument()
+    expect(screen.getByText('The newest 100 of 300 visits.')).toBeInTheDocument()
   })
 })

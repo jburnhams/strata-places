@@ -34,7 +34,7 @@ class Config(BaseModel):
 
 
 def history(request: Request, s: DbSession) -> History:
-    return History(db.reading(s), settings.timezone(), request.app.state.cache)
+    return History(db.reading(s), settings.timezone(), request.app.state.cache, settings.SETTINGS.get("account"))
 
 
 Reads = Annotated[History, Depends(history)]

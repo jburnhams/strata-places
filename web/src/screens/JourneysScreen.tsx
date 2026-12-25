@@ -2,7 +2,6 @@
 import {
   apiPage,
   EmptyState,
-  format,
   InfiniteList,
   NativeSelect,
   PageHeader,
@@ -13,13 +12,14 @@ import {
   useLoad,
   useSearchParam,
 } from 'strata-react'
-import { api, duration, km, title, type Trip } from '../api'
+import { api, duration, km, shortDate, title, type Trip } from '../api'
 import { useConfig } from '../useConfig'
 
 function Row({ t }: { t: Trip }) {
+  const { zone } = useConfig()
   return (
     <div className="grid grid-cols-[9rem_1fr_auto] items-baseline gap-3 py-2 type-body-sm">
-      <span className="text-muted-foreground tabular-nums">{format.date(t.start)}</span>
+      <span className="text-muted-foreground tabular-nums">{shortDate(t.start, zone)}</span>
       <span className="min-w-0 truncate">
         <TextLink to={`/journeys/${t.key}`}>{title(t.mode)}</TextLink>
         {(t.from_name || t.to_name) && (

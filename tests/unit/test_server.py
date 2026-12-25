@@ -1,12 +1,16 @@
+import datetime as dt
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, insert
 from strata_python.testing import assert_openapi_current
 
 from strata_places import cli, settings
+from strata_places.models import SOURCE_SCHEMA, stays
 from strata_places.server import app as server_app
 from strata_places.server.app import create_app
+from tests.conftest import T0
 
 OPENAPI = Path(__file__).parents[2] / "web" / "openapi.json"
 
@@ -85,3 +89,38 @@ def test_settings_cli_and_server(monkeypatch: pytest.MonkeyPatch, capsys: pytest
     assert seen["argv"] == ["--host", "127.0.0.1", "--port", "1"]
     assert cli.main(["openapi", "--check"]) in (0, 1)
     assert cli.create_app().title == "strata-places"
+
+
+def history_of(engine: Engine) -> Engine:
+    """The engine that writes history rows: SQLite has no schemas."""
+    return engine.execution_options(schema_translate_map={SOURCE_SCHEMA: None}) if engine.name == "sqlite" else engine
+
+
+def test_a_new_install_says_there_is_no_history(db_env: str):
+    if not db_env.startswith("sqlite"):
+        pytest.skip("only the app's own SQLite file starts without schema `location`")
+    with TestClient(server_app.create_app()) as c:
+        assert c.get("/api/overview").json()["years"] == []
+        assert c.get("/api/config").json()["modes"] == []
+
+
+def test_a_name_belongs_to_one_place(client: TestClient, seeded: Engine):
+    plain = history_of(seeded)
+    with plain.begin() as c:  # a second place 167 m from home, whose stays pull the two centres close
+        c.execute(insert(stays).values(account="me", start_at=T0 + dt.timedelta(days=30),
+                  end_at=T0 + dt.timedelta(days=31), lat=51.0015, lon=-1.0, name="Shed"))  # fmt: skip
+    places = client.get("/api/places").json()
+    home, shed = (next(p for p in places if p["name"] == n) for n in ("Home", "Shed"))
+    client.put(f"/api/places/{home['key']}/name", json={"name": "Gym"})
+    client.put(f"/api/places/{shed['key']}/name", json={"name": "Cafe"})
+    assert {"Gym", "Cafe"} <= {p["name"] for p in client.get("/api/places").json()}
+
+
+def test_days_covered_by_something_long_are_not_skipped(client: TestClient, seeded: Engine):
+    plain = history_of(seeded)
+    with plain.begin() as c:
+        c.execute(insert(stays).values(account="me", start_at=T0 + dt.timedelta(days=10),
+                  end_at=T0 + dt.timedelta(days=17), lat=51.0, lon=-1.0))  # fmt: skip
+    assert client.get("/api/days/2025-03-20").json()["previous"] == "2025-03-18"
+    assert client.get("/api/days/2025-03-13").json()["next"] == "2025-03-14"
+    assert client.get("/api/days/2025-03-13").json()["previous"] == "2025-03-12"

@@ -11,6 +11,7 @@ uv sync
 cd web && npm ci && npm run build && cd ..
 PLACES_DATABASE_URL=postgresql+psycopg://... uv run places serve   # http://127.0.0.1:8378/
 uv run places set timezone Europe/London                           # where a "day" is cut
+uv run places set account me                                        # whose history, if it holds several (default: most journeys)
 ```
 
 Map tiles come from OpenStreetMap unless `places set tiles <url template>` says otherwise: the browser asks that server for the areas you look at. Nothing else leaves the machine.

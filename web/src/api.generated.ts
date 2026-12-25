@@ -390,9 +390,13 @@ export interface components {
             place: components["schemas"]["Place"];
             /** Visits */
             visits: components["schemas"]["Visit"][];
+            /** Years */
+            years: components["schemas"]["YearHours"][];
         };
         /** PlacesSettings */
         PlacesSettings: {
+            /** Account */
+            account: string;
             /** Tiles */
             tiles: string;
             /** Timezone */
@@ -576,6 +580,13 @@ export interface components {
              * Format: date-time
              */
             start: string;
+        };
+        /** YearHours */
+        YearHours: {
+            /** Hours */
+            hours: number;
+            /** Year */
+            year: number;
         };
         /** YearTotal */
         YearTotal: {

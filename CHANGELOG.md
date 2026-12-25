@@ -2,6 +2,8 @@
 
 ## 2026-12-24
 
+**Review fixes:** dates in the set zone; a place's years count every visit; a name belongs to one place; days under long stays are not skipped; an `account` setting; a new install shows no history instead of an error.
+
 **The app: browse journeys and places.** Asked: connect the new repo to the database and make it a great way to browse all journeys and places.
 
 ## 2026-12-24: Python 3.13 or later

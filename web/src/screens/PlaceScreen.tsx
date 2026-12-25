@@ -17,7 +17,7 @@ import {
   useLoad,
 } from 'strata-react'
 import { RouteMap } from 'strata-react/map'
-import { api, clock, duration, type PlaceDetail } from '../api'
+import { api, clock, duration, shortDate, type PlaceDetail } from '../api'
 import { useConfig } from '../useConfig'
 
 function Rename({ detail }: { detail: PlaceDetail }) {
@@ -52,14 +52,7 @@ function Detail({ detail }: { detail: PlaceDetail }) {
   )
   const view = useMemo(() => ({ center: [place.lat, place.lon] as [number, number], zoom: 16 }), [place])
   const routes = useMemo(() => [], [])
-  const years = useMemo(() => {
-    const hours = new Map<string, number>()
-    for (const v of visits) hours.set(v.date.slice(0, 4), (hours.get(v.date.slice(0, 4)) ?? 0) + v.minutes / 60)
-    return [...hours]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .reverse()
-      .map(([year, value]) => ({ id: year, label: year, value: Math.round(value) }))
-  }, [visits])
+  const years = detail.years.map(y => ({ id: String(y.year), label: String(y.year), value: Math.round(y.hours) }))
   return (
     <>
       <p className="type-body-sm">
@@ -68,11 +61,12 @@ function Detail({ detail }: { detail: PlaceDetail }) {
       <Rename detail={detail} />
       <RouteMap label="Map of this place" routes={routes} markers={markers} view={view} tiles={tiles} markerKey={false} />
       <BarList label="Hours here each year" sort="none" items={years} formatValue={h => `${format.integer(h)} h`} />
+      {place.visits > 100 && <p className="type-caption text-muted-foreground">The newest 100 of {format.integer(place.visits)} visits.</p>}
       <ol aria-label="Visits, newest first" className="divide-y divide-border">
         {visits.slice(0, 100).map(v => (
           <li key={v.start} className="flex gap-4 py-2 type-body-sm">
             <span className="w-32">
-              <TextLink to={`/day?d=${v.date}`}>{format.date(v.start)}</TextLink>
+              <TextLink to={`/day?d=${v.date}`}>{shortDate(v.start, zone)}</TextLink>
             </span>
             <span className="text-muted-foreground tabular-nums">
               {clock(v.start, zone)}, {duration(v.minutes)}

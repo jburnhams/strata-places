@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { useParams } from 'react-router'
 import { CursorScope, DataView, EmptyState, format, geo, LineChart, PageHeader, Skeleton, TextLink, useLoad } from 'strata-react'
 import { RouteMap } from 'strata-react/map'
-import { api, clock, duration, km, modeColour, title, type TripDetail } from '../api'
+import { api, clock, duration, km, modeColour, shortDate, title, type TripDetail } from '../api'
 import { useConfig } from '../useConfig'
 
 function Detail({ trip }: { trip: TripDetail }) {
@@ -24,7 +24,7 @@ function Detail({ trip }: { trip: TripDetail }) {
   return (
     <CursorScope>
       <p className="type-body-sm">
-        <TextLink to={`/day?d=${trip.date}`}>{format.date(trip.start)}</TextLink>, {clock(trip.start, zone)} to {clock(trip.end, zone)}.{' '}
+        <TextLink to={`/day?d=${trip.date}`}>{shortDate(trip.start, zone)}</TextLink>, {clock(trip.start, zone)} to {clock(trip.end, zone)}.{' '}
         {km(trip.km)} in {duration(trip.minutes)}
         {trip.from_name && `, from ${trip.from_name}`}
         {trip.to_name && ` to ${trip.to_name}`}.

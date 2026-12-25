@@ -36,6 +36,13 @@ export function modeColour(mode: string): string {
   return 'var(--chart-3)'
 }
 
+/** "1 Mar 2025" in the server's zone, so a date agrees with the day it links to. */
+export const shortDate = (iso: string, zone: string) =>
+  new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: zone }).format(new Date(iso))
+
+/** Today as YYYY-MM-DD in a zone. */
+export const today = (zone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date())
+
 export const clock = (iso: string, zone: string) =>
   new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', timeZone: zone }).format(new Date(iso))
 

@@ -3,6 +3,7 @@
 PLACES_TIMEZONE and PLACES_TILES override the file.
 
   timezone   the IANA zone a "day" is cut in (default UTC).
+  account    whose history to show (default: the account with the most journeys).
   tiles      the map tile URL template (default OpenStreetMap's standard tiles)."""
 
 from zoneinfo import ZoneInfo
@@ -23,6 +24,7 @@ SETTINGS = Settings(
     "places",
     [
         Setting("timezone", default="UTC", normalise=_zone),
+        Setting("account", default="", normalise=str.strip),
         Setting("tiles", default="https://tile.openstreetmap.org/{z}/{x}/{y}.png", normalise=non_empty),
     ],
 )
