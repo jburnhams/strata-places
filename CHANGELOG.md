@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29: browser faults are logged
+
+- Takes strata-react 3.24.6 and starts its client log in the web app's `main.tsx`, so errors and slow or failed requests reach the site's collector.
+
 ## 2026-12-25
 
 **Review:** journeys that cannot be right (too fast, too far, or two places at once) are flagged, and can be hidden or kept. Hidden ones leave totals, maps and lists. Asked: flag them and have a screen to hide them.
